@@ -74,7 +74,9 @@ make pages         # dist-cloudflare/ on Pages
 
 `make cloudflare` (`scripts/cloudflare.mjs`) writes the site without the big
 files to `dist-cloudflare/`, and without the `.br` since Cloudflare
-compresses by itself. The big files go to `dist-r2/HASH/`. They must match
+compresses by itself. It compresses only some content types, not
+`application/octet-stream`, so `dist/_headers` gives `boot.bin` the type
+`application/wasm`. The big files go to `dist-r2/HASH/`. They must match
 the page's `lsp_worker.js`, so their directory is named after their hash. An
 upload then never replaces a file a deployed page uses, and the files can be
 cached for good. `dist-cloudflare/rocq/worker.js` holds their URLs.

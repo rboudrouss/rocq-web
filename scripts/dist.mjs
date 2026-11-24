@@ -55,14 +55,15 @@ writeFileSync(join(dir, "_redirects"), rewrites.map((r) => r + "\n").join(""));
 // embedded in a cross-origin isolated one), and caches for good vite's
 // files, named by their hash, and Rocq's, fetched with theirs (?v=,
 // web/rocq-web-fs.js). Without it every file would be revalidated on each
-// visit, one request each.
+// visit, one request each. boot.bin gets a type that Cloudflare compresses
+// (application/octet-stream is not), 1 MB then 0.35 MB, which the worker
+// reads as bytes whatever its type.
 const forGood = "  Cache-Control: public, max-age=31536000, immutable\n";
 writeFileSync(
   join(dir, "_headers"),
   "/*\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n  Cross-Origin-Resource-Policy: cross-origin\n" +
-    ["/assets/*", "/rocq/:build/coqlib/*", "/rocq/:build/plugins/*", "/rocq/:build/boot.bin"]
-      .map((p) => p + "\n" + forGood)
-      .join(""),
+    ["/assets/*", "/rocq/:build/coqlib/*", "/rocq/:build/plugins/*"].map((p) => p + "\n" + forGood).join("") +
+    "/rocq/:build/boot.bin\n" + forGood + "  Content-Type: application/wasm\n",
 );
 
 // the service worker, with the files it caches
