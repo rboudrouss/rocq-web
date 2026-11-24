@@ -8,6 +8,8 @@ Rocq 9.2 and its language server [coq-lsp](https://github.com/ejgallego/coq-lsp)
 are compiled to WebAssembly and run on your machine. Your files stay in your
 browser.
 
+![The editor with a proof by induction and its two goals](docs/screenshot.png)
+
 ## Features
 
 The editor shows the goals at the cursor and what each tactic changed. It
