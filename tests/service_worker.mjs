@@ -5,7 +5,7 @@
 // COEP headers, the page cross-origin isolated by the service worker after a
 // reload of its own.
 //   node tests/service_worker.mjs [DIR]   (dist by default)
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { launch } from "./launch.mjs";
@@ -57,6 +57,22 @@ check(await page.evaluate(() => crossOriginIsolated), "cross-origin isolated by 
 await page.reload();
 await idle(page);
 check(await page.evaluate(() => !!navigator.serviceWorker.controller), "reloaded: the service worker serves the page");
+// the other build's page, its worker served from the cache too
+// (rocq/worker.js?build=compat): the worker runs that build
+if (existsSync(join(dir, "rocq/compat/files.json"))) {
+  const builds = [];
+  const seen = (r) => {
+    const m = /\/rocq\/(\w+)\/lsp_worker\.js$/.exec(new URL(r.url()).pathname);
+    if (m && !r.serviceWorker()) builds.push(m[1]);
+  };
+  context.on("request", seen);
+  await page.goto(url + "?build=compat");
+  await idle(page);
+  context.off("request", seen);
+  check(builds.join() === "compat", `?build=compat: the worker runs compat (${builds.join(", ") || "none"})`);
+  await page.goto(url);
+  await idle(page);
+}
 
 await context.setOffline(true);
 await page.reload();
