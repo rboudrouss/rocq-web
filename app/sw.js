@@ -67,11 +67,15 @@ self.addEventListener("message", function (e) {
   if (e.data === "skip-waiting") self.skipWaiting();
 });
 
+// The same response without its URL
+function anonymous(res) {
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers });
+}
+
 // A response after a redirect (Cloudflare Pages: /index.html to /) cannot
 // answer a navigation
 function clean(res) {
-  if (!res.redirected) return res;
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers });
+  return res.redirected ? anonymous(res) : res;
 }
 
 // COOP and COEP when the server sent none
@@ -108,7 +112,15 @@ self.addEventListener("fetch", function (e) {
   if (r.mode === "navigate" && path === "index.html") path = "";
   // (the files cached have no version in their URL, rocq/worker.js a ?build=)
   var revision = revisions.get(path);
-  if (revision) e.respondWith(cached(path, revision).then(isolated));
+  // (a worker takes its script's URL from the response: the one cached,
+  // fetched without the query, would make rocq/worker.js?build=compat run
+  // full's worker)
+  if (revision)
+    e.respondWith(
+      cached(path, revision)
+        .then(function (res) { return r.destination === "worker" ? anonymous(res) : res; })
+        .then(isolated),
+    );
   else if (["document", "iframe", "worker", "sharedworker"].indexOf(r.destination) >= 0)
     e.respondWith(fetch(r).then(isolated));
 });
