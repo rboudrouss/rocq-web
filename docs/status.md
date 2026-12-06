@@ -34,15 +34,13 @@ workspace and is listed with its modules in the Packages panel. A
 repository added without a ref is fetched at the last commit of its default
 branch, and links name that commit. `?lib=SPEC` in a link adds a library, a
 repository (`owner/repo@ref`) or an archive's URL, and can be repeated.
-Libraries already there are not fetched again, and the parameter is then
-removed from the URL. `?open=SPEC` opens files as a project, in a
+`?open=SPEC` opens files as a project, in a
 workspace named after the folder, the repository or the archive: those of a GitHub
 repository (`owner/repo[@ref]`), of one of its folders
 (`owner/repo@ref:folder`, or `https://github.com/owner/repo/tree/REF/FOLDER`),
 or of an archive's URL. It keeps the files an import keeps, and opens the
-one `?file=NAME` names, else the first Rocq file. A folder of the user's
-with the same name and other files is left as it is: the link's files, or
-a library, go to `NAME_2/` instead, and the page says so. The package browser lists the opam packages with
+one `?file=NAME` names, else the first Rocq file. Both open in a temporary
+session (see Interface). The package browser lists the opam packages with
 their modules, and clicking one inserts its `Require`. The declarations of
 the libraries' sources can be searched.
 
@@ -55,11 +53,9 @@ commit by default. It lists too the folders opened by a link (`?open=`),
 pinned to the commit fetched when the link named no version: checked, the
 link opens them again from their source instead of carrying their files,
 and `?file=` names the current file if it is in one. Others can be added
-for the link, pinned the same way. A link can make a temporary session, checked by
-default when it opens folders and always for an embed. It warns of links over 8 KB, which chats and mail may
-cut, and over 2 MB, which Chrome does not open. A shared file whose path
-already holds another text is renamed (`N_1.v`, or a folder `F_2/`). Its
-(i) buttons explain each part, including what an embed needs.
+for the link, pinned the same way. It warns of links over 8 KB, which chats
+and mail may cut, and over 2 MB, which Chrome does not open. Its (i) buttons
+explain each part, including what an embed needs.
 
 **Checking.** By default the file is checked step by step as in RocqIDE.
 The checked part is green, checking stops before an error, and the goals
@@ -98,14 +94,21 @@ Library downloads in progress are shown. The page follows the system's dark
 mode. Examples open from a panel or a link (`?example=Basics`). The page
 can be embedded in another with `?embed`, its files then kept in memory
 only, like its libraries and the files it opens, which are fetched again
-at each load (`?embed&lib=...`, `?embed&open=...`). `?temp` makes such a
-temporary session in the full page, for a tutorial or a demo: the user's
-files are neither shown nor changed, a badge in the header says so, and
-leaving after a change asks first. Clicked, the badge tells what this means
-and its button "Keep these files" copies them into the
-user's workspace, a folder whose name the user's holds other files going to
-`NAME_2/` as above, with its libraries and opened folders, and loads the
-page again without the link (tested by `tests/temp_session.mjs`). In a page without cross-origin isolation the full build
+at each load (`?embed&lib=...`, `?embed&open=...`). Every link (`#share=`,
+`#files=`, `?lib=`, `?open=`, `?example=`) opens such a temporary session in
+the full page, and `?temp` an empty one, for a tutorial or a demo: the
+user's files are neither shown nor changed, the URL stays as sent (a reload
+opens the link again), a badge in the header says so, and leaving after a
+change asks first. Another link pasted in the address bar, whose `#` only
+changes, is opened too. Clicked, the badge tells what this means and offers
+its ways out. Keep a copy copies the files into the user's workspace, with
+their libraries and opened folders, and loads the page again without the
+link: a folder whose name the user's holds other files goes to `NAME_2/`, a
+file at the root whose name holds another text to `N_1.v`, and the page
+says so. Download saves the file, or all of them as a zip. Back to my files
+loads the page without the link, after asking when the session changed
+(tested by `tests/temp_session.mjs`). In a page without cross-origin
+isolation the full build
 runs, but edits do not interrupt Rocq and the compat build does not start.
 A page served with COOP `same-origin` and COEP `require-corp` or
 `credentialless` makes the iframe isolated too, given
