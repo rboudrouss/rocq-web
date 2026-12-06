@@ -1,7 +1,7 @@
 // The examples (app/public/examples), each opened by its link
-// (?example=ID) and checked without problems, the Examples panel, and the page
-// embedded (?embed): its files not in the workspace (headless Chromium,
-// as tests/browser.mjs).
+// (?example=ID, a temporary session: not in the workspace) and checked
+// without problems, the Examples panel, and the page embedded (?embed): its
+// files not in the workspace either (headless Chromium, as tests/browser.mjs).
 //   node tests/examples.mjs [ID...]
 import { join } from "node:path";
 import { launch } from "./launch.mjs";
@@ -28,6 +28,8 @@ page.on("pageerror", (e) => console.log(`[pageerror] ${e.message}`));
 await page.addInitScript(() => localStorage.setItem("rocq-web:check", "all"));
 await page.goto(url);
 const list = await page.evaluate(async () => (await fetch("examples/index.json")).json());
+const stored = () => page.evaluate(() => Object.keys(localStorage).filter((k) => /^rocq-web:.+\.v$/.test(k)).sort().join());
+const before = await stored();
 for (const e of list) {
   if (only.length && !only.includes(e.id)) continue;
   for (const f of e.files) {
@@ -40,6 +42,7 @@ for (const e of list) {
     if (e.id === "Extraction") check((await page.locator(".produced").textContent()).includes("sort.ml"), "sort.ml written");
   }
 }
+check((await stored()) === before, "?example: the workspace unchanged");
 
 await page.goto(url);
 await idle(page);

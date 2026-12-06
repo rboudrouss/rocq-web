@@ -1,12 +1,14 @@
 // The libraries of a link (?lib=SPEC, headless Chromium, as
 // tests/browser.mjs): a GitHub repository added from the URL (through
-// jsDelivr: the network), listed in the Packages panel, the URL cleaned,
-// not added again; a file requiring it shared with it in its link; the
-// link opened embedded, in a fresh browser, the library added in memory;
-// the Share dialog: the link copied at each change, the libraries checked,
-// all the files, a library pinned to its last commit, a long link warned;
-// all the files opened in another browser, a folder renamed; the HTML of
-// the embed, in a cross-origin isolated page of another site.
+// jsDelivr: the network) in a temporary session, listed in the Packages
+// panel, the URL kept, the user's files neither shown nor changed; kept in
+// them; a file requiring it shared with it in its link; the link opened
+// embedded, in a fresh browser, the library added in memory; the Share
+// dialog: the link copied at each change, the libraries checked, all the
+// files, a library pinned to its last commit, a long link warned; all the
+// files opened in another browser, apart from its own, kept there with a
+// folder renamed; the HTML of the embed, in a cross-origin isolated page
+// of another site.
 //   node tests/library_links.mjs [URL]
 import { createServer } from "node:http";
 import { launch } from "./launch.mjs";
@@ -27,7 +29,6 @@ async function fresh(init, arg) {
   return page;
 }
 const idle = async (page) => { await page.waitForTimeout(800); await page.waitForSelector('.status[data-status="Idle"]', { timeout: 180000 }); };
-const logText = (page) => page.locator(".log").textContent();
 
 // the library of the URL, added
 const page = await fresh(([t]) => {
@@ -46,23 +47,31 @@ await page.goto(`${url}?lib=${encodeURIComponent(spec)}`);
 await page.waitForSelector(".library-entry", { timeout: 120000 });
 check(await page.locator(".sidebar:not([hidden]) .packages").count() === 1, "the Packages panel shown");
 check((await page.locator(".library-entry summary").textContent()).includes(spec), "the library listed with its source");
-check(!new URL(page.url()).searchParams.has("lib"), `the URL cleaned: ${page.url()}`);
+check(new URL(page.url()).searchParams.get("lib") === spec, `the URL kept: ${page.url()}`);
+check(!(await page.locator(".files").textContent()).includes("A.v"), "a temporary session: the user's files not shown");
+check(await page.evaluate(() => (localStorage.getItem("rocq-web:libraries") ?? "[]") === "[]"), "the user's list unchanged");
+
+// kept in the user's files
+await page.locator("header .temporary-badge").click();
+await Promise.all([
+  page.waitForURL((u) => !u.searchParams.has("lib"), { timeout: 30000 }),
+  page.locator(".temporary-actions button", { hasText: "Keep a copy" }).click(),
+]);
+await page.waitForSelector(".library-entry", { timeout: 60000 });
+const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("rocq-web:libraries") ?? "[]"));
+check(kept.length === 1 && kept[0].source === spec, `kept: ${JSON.stringify(kept)}`);
+check((await page.locator("header .file").textContent()) === "A.v", "the user's A.v open");
 await idle(page);
 await page.waitForTimeout(3000);
 await idle(page);
 check((await page.locator(".problems li").count()) === 0, `A.v checks: ${await page.locator(".problems li").allTextContents()}`);
 
-// a reload with the link again: not added again
-await page.goto(`${url}?lib=${encodeURIComponent(spec)}`);
-await page.waitForFunction(() => document.querySelector(".log")?.textContent.includes("server ready"), null, { timeout: 120000 });
-await page.waitForTimeout(2000);
-check(!(await logText(page)).includes("fetching"), "not fetched again");
-check((await page.locator(".library-entry").count()) === 1, "listed once");
-
 // a library that cannot be fetched from a link
 await page.goto(`${url}?lib=mathcomp`);
 await page.waitForFunction(() => document.querySelector(".log")?.textContent.includes("?lib=mathcomp"), null, { timeout: 30000 });
 check(true, "a spec that is not a library: logged");
+await page.goto(url);
+await page.waitForSelector(".library-entry", { timeout: 60000 });
 
 // The Share dialog: its link, and the clipboard's
 const dialog = page.locator(".share-dialog");
@@ -128,7 +137,8 @@ const own = await link();
 check(new URL(own).searchParams.get("lib") === spec && !new URL(own).hash, `the library's link: ${own}`);
 await page.context().close();
 
-// all the files' link in another browser, whose W/C.v differs: W_2/
+// all the files' link in another browser, whose W/C.v differs: apart
+// from it, then kept in W_2/
 {
   const other = await fresh(() => {
     if (sessionStorage.getItem("started")) return;
@@ -138,6 +148,19 @@ await page.context().close();
   });
   await other.goto(allLink);
   await other.waitForSelector(".cm-content");
+  check((await other.locator("header .file").textContent()) === "A.v", "A.v active in the session");
+  await other.locator('.files button.name[title="W/C.v"]').click();
+  await other.waitForFunction(() => document.querySelector(".cm-content")?.textContent.includes("Definition c := 1."));
+  check(await other.evaluate(() => localStorage.getItem("rocq-web:W/C.v") === "(* mine *)\n" && localStorage.getItem("rocq-web:A.v") === null), "the link's W/C.v shown, the user's unchanged");
+  await other.waitForSelector(".library-entry", { state: "attached", timeout: 120000 });
+  check(true, "the library added");
+  await other.locator('.files button.name[title="A.v"]').click();
+  await other.locator("header .temporary-badge").click();
+  await Promise.all([
+    other.waitForURL((u) => !u.hash, { timeout: 30000 }),
+    other.locator(".temporary-actions button", { hasText: "Keep a copy" }).click(),
+  ]);
+  await other.waitForSelector(".library-entry", { state: "attached", timeout: 60000 });
   const got = await other.evaluate(() => ({
     A: localStorage.getItem("rocq-web:A.v"),
     C: localStorage.getItem("rocq-web:W/C.v"),
@@ -150,8 +173,6 @@ await page.context().close();
   check(got.C === "(* mine *)\n" && got.C2 === "Definition c := 1.\n", `W/C.v kept, the link's in W_2/C.v`);
   check(got.ws.includes("W") && got.ws.includes("W_2"), `W_2 a workspace: ${got.ws}`);
   check(got.big > 10000, "Big.v there");
-  await other.waitForSelector(".library-entry", { timeout: 120000 });
-  check(true, "the library added");
   await other.context().close();
 }
 

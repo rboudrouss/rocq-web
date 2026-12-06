@@ -1,15 +1,14 @@
-// The files of a link (?open=SPEC, headless Chromium, as tests/browser.mjs):
-// a GitHub repository's folder (through jsDelivr: the network), imported
-// as a workspace, its first Rocq file opened, the URL cleaned; ?file=NAME
-// opened instead; the whole repository, without its hidden folders; a
-// GitHub URL of a folder; an archive served by another site (CORS), its
-// files checked, one requiring another, the same link opened again in the
-// same folder; a user's folder of the same name left as it is, the link's
-// files (or a library of ?lib) in name_2, told; embedded, in memory and
-// the URL kept; a spec that is not one, told; the Share dialog: a folder
-// opened without a version pinned to its commit, put in the link with
-// ?open= and ?file= instead of its files, another added pinned, the link
-// (a temporary session) opened in another browser.
+// The files of a link (?open=SPEC, headless Chromium, as tests/browser.mjs),
+// in a temporary session: a GitHub repository's folder (through jsDelivr:
+// the network), imported as a workspace, its first Rocq file opened, the
+// URL kept; ?file=NAME opened instead; the whole repository, without its
+// hidden folders; a GitHub URL of a folder; an archive served by another
+// site (CORS), its files checked, one requiring another; a user's folder
+// of the same name neither shown nor changed (nor for a library of ?lib);
+// embedded, the same; a spec that is not one, told; the Share dialog: a
+// folder opened without a version pinned to its commit, put in the link
+// with ?open= and ?file= instead of its files, another added pinned, the
+// link opened in another browser.
 //   node tests/open_links.mjs [URL]
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -53,12 +52,14 @@ async function fresh(seed = {}) {
   page.on("dialog", (d) => { console.log("[dialog]", d.message()); dialogs++; d.accept(); });
   return page;
 }
-const files = (page) =>
+// (the session's, as the Files panel shows them; the user's, stored)
+const shown = (page) =>
+  page.$$eval(".files button.name", (bs) => bs.map((b) => b.title).filter((t) => /^.+\/.+\.v$/.test(t)).sort());
+const stored = (page) =>
   page.evaluate(() => Object.keys(localStorage).filter((k) => /^rocq-web:.+\/.+\.v$/.test(k)).map((k) => k.slice(9)).sort());
-const active = (page) => page.evaluate(() => localStorage.getItem("rocq-web:active"));
-const workspaces = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("rocq-web:workspaces") ?? "[]"));
+const workspaces = (page) => page.$$eval(".files li.dir.workspace", (ls) => ls.map((l) => l.textContent.split("/")[0]));
 const opened = (page, path) =>
-  page.waitForFunction((p) => localStorage.getItem("rocq-web:active") === p, path, { timeout: 120000 });
+  page.waitForFunction((p) => document.querySelector("header .file")?.textContent === p, path, { timeout: 120000 });
 const idle = async (page) => { await page.waitForTimeout(800); await page.waitForSelector('.status[data-status="Idle"]', { timeout: 180000 }); };
 
 // a folder of a repository
@@ -66,12 +67,13 @@ let page = await fresh();
 await page.goto(`${url}?open=${encodeURIComponent(`${repo}:src`)}`);
 await opened(page, "src/Lens.v");
 check(
-  JSON.stringify(await files(page)) ===
+  JSON.stringify(await shown(page)) ===
     JSON.stringify(["src/Lens.v", "src/RecordEta.v", "src/RecordSet.v", "src/RecordUpdate.v"]),
-  `the folder's files: ${await files(page)}`,
+  `the folder's files: ${await shown(page)}`,
 );
+check((await stored(page)).length === 0, "in memory");
 check((await workspaces(page)).includes("src"), "a workspace, named as the folder");
-check(!new URL(page.url()).searchParams.has("open"), `the URL cleaned: ${page.url()}`);
+check(new URL(page.url()).searchParams.has("open"), `the URL kept: ${page.url()}`);
 check((await page.locator(".sidebar:not([hidden]) .files").count()) === 1, "the Files panel shown");
 await page.close();
 
@@ -80,15 +82,14 @@ page = await fresh();
 await page.goto(`${url}?open=${encodeURIComponent(`${repo}:src`)}&file=RecordSet.v`);
 await opened(page, "src/RecordSet.v");
 check(true, "?file=RecordSet.v opened");
-check(!new URL(page.url()).searchParams.has("file"), "?file cleaned too");
 await page.close();
 
 // the whole repository
 page = await fresh();
 await page.goto(`${url}?open=${encodeURIComponent(repo)}`);
-await page.waitForFunction(() => localStorage.getItem("rocq-web:coq-record-update/tests/Large.v") !== null, null, { timeout: 120000 });
-const all = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("rocq-web:coq-record-update/")));
-check(all.includes("rocq-web:coq-record-update/src/Lens.v") && all.includes("rocq-web:coq-record-update/_CoqProject"), "the sources and the project file");
+await page.waitForSelector('.files button.name[title="coq-record-update/tests/Large.v"]', { timeout: 120000 });
+const all = await page.$$eval(".files button.name", (bs) => bs.map((b) => b.title));
+check(all.includes("coq-record-update/src/Lens.v") && all.includes("coq-record-update/_CoqProject"), "the sources and the project file");
 check(!all.some((k) => /\.github|README|\.ref$/.test(k)), `not the other files: ${all.length} files`);
 await page.close();
 
@@ -96,55 +97,51 @@ await page.close();
 page = await fresh();
 await page.goto(`${url}?open=${encodeURIComponent("https://github.com/tchajed/coq-record-update/tree/v0.3.7/src")}`);
 await opened(page, "src/Lens.v");
-check((await files(page)).length === 4, "a GitHub URL: the folder's files");
+check((await shown(page)).length === 4, "a GitHub URL: the folder's files");
 await page.close();
 
 // an archive, its files checked
 page = await fresh();
 await page.goto(`${url}?open=${encodeURIComponent(archive)}&file=B.v`);
 await opened(page, "course/B.v");
-check(JSON.stringify(await files(page)) === JSON.stringify(["course/A.v", "course/B.v"]), `the archive's files: ${await files(page)}`);
-check(!(await page.evaluate(() => Object.keys(localStorage).some((k) => k.includes("notes.bin")))), "not its binary file");
+check(JSON.stringify(await shown(page)) === JSON.stringify(["course/A.v", "course/B.v"]), `the archive's files: ${await shown(page)}`);
+check(!(await page.locator(".files").textContent()).includes("notes.bin"), "not its binary file");
 await idle(page);
 await page.waitForTimeout(3000);
 await idle(page);
 check((await page.locator(".problems li").count()) === 0, `B.v checks: ${await page.locator(".problems li").allTextContents()}`);
-// the same link again: the same folder, nothing asked
-dialogs = 0;
-await page.goto(`${url}?open=${encodeURIComponent(archive)}&file=A.v`);
-await opened(page, "course/A.v");
-check(JSON.stringify(await files(page)) === JSON.stringify(["course/A.v", "course/B.v"]) && dialogs === 0, `opened again in course/: ${await files(page)}`);
 await page.close();
 
-// a folder of the user's of the same name: left as it is, told
+// a folder of the user's of the same name: neither shown nor changed
 const mine = { "course/Mine.v": "Definition mine := 0.\n", workspaces: JSON.stringify(["course"]) };
 page = await fresh(mine);
 dialogs = 0;
 await page.goto(`${url}?open=${encodeURIComponent(archive)}`);
-await opened(page, "course_2/A.v");
-check(JSON.stringify(await files(page)) === JSON.stringify(["course/Mine.v", "course_2/A.v", "course_2/B.v"]), `the link's files in course_2/: ${await files(page)}`);
-check(dialogs === 0, "nothing asked");
-const notice = await page.locator(".shared.warning").textContent();
-check(notice.includes("course/") && notice.includes("course_2/"), `told: ${notice}`);
+await opened(page, "course/A.v");
+check(JSON.stringify(await shown(page)) === JSON.stringify(["course/A.v", "course/B.v"]), `the link's files in course/: ${await shown(page)}`);
+check(JSON.stringify(await stored(page)) === JSON.stringify(["course/Mine.v"]), "the user's unchanged");
+check(dialogs === 0 && (await page.locator(".shared.warning").count()) === 0, "nothing asked nor told");
 await page.close();
 
 // the same for a library
 page = await fresh({ "coq-record-update/Mine.v": "Definition mine := 0.\n", workspaces: JSON.stringify(["coq-record-update"]) });
 await page.goto(`${url}?lib=${encodeURIComponent(repo)}`);
 await page.waitForSelector(".library-entry", { timeout: 120000 });
-const libFiles = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("rocq-web:coq-record-update")).map((k) => k.slice(9)).sort());
 check(
-  libFiles.includes("coq-record-update/Mine.v") && libFiles.includes("coq-record-update_2/src/RecordSet.v") && !libFiles.includes("coq-record-update/src/RecordSet.v"),
-  `the library in coq-record-update_2/: ${libFiles.join(" ")}`,
+  JSON.stringify(await stored(page)) === JSON.stringify(["coq-record-update/Mine.v"]),
+  `the user's coq-record-update/ unchanged: ${await stored(page)}`,
 );
-check((await page.locator(".shared.warning").textContent()).includes("coq-record-update_2/"), "told");
+check(
+  (await page.locator(".files").textContent()).includes("RecordSet.v") && !(await page.locator(".files").textContent()).includes("Mine.v"),
+  "the library's files shown, not the user's",
+);
 await page.close();
 
 // embedded: in memory, the URL kept
 page = await fresh();
 await page.goto(`${url}?embed&open=${encodeURIComponent(archive)}`);
 await page.waitForFunction(() => document.querySelector(".log")?.textContent.includes("imported 2 files"), null, { timeout: 120000 });
-check((await files(page)).length === 0, "embedded: nothing in the browser's storage");
+check((await stored(page)).length === 0, "embedded: nothing in the browser's storage");
 check(new URL(page.url()).searchParams.get("open") === archive, "embedded: the URL kept");
 check((await page.locator(".cm-content").textContent()).includes("Definition a"), "embedded: course/A.v opened");
 await page.close();
@@ -175,7 +172,7 @@ u = await link();
 check(u.searchParams.get("open") === pinned && u.searchParams.get("file") === "RecordSet.v" && u.hash === "", `checked: ?open and ?file, no files: ${u.search}${u.hash}`);
 await dialog.locator("label", { hasText: "All files" }).locator("input").click();
 u = await link();
-check(u.hash.startsWith("#share=") || u.hash.startsWith("#files="), "all files: the others in the link");
+check(u.hash === "", "all files: the session holds no others (its scratch file dropped)");
 check(!(await page.evaluate(async (h) => h, u.hash)).includes("RecordSet"), "not those of the folder");
 await dialog.locator('[aria-label="A folder for the link to open"]').fill("tchajed/coq-record-update@v0.3.7:tests");
 await dialog.locator('[aria-label="A folder for the link to open"]').press("Enter");
@@ -187,7 +184,7 @@ await dialog.locator("label", { hasText: "All files" }).locator("input").click()
 const shared = (await link()).href;
 await page.close();
 
-check(new URL(shared).search.startsWith("?temp&"), "folders opened: a temporary session by default");
+check(!new URL(shared).searchParams.has("temp"), "no ?temp: every link opens a temporary session");
 page = await fresh();
 await page.goto(shared);
 await page.waitForFunction(
