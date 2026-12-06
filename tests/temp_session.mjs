@@ -58,7 +58,7 @@ const badge = (page) => page.locator("header .temporary-badge");
 const action = (page, name) => page.locator(".temporary-actions button", { hasText: name });
 const deflate = (text) => execFileSync("python3", ["-c", "import sys,zlib,base64;c=zlib.compressobj(9,zlib.DEFLATED,-15);d=c.compress(sys.stdin.buffer.read())+c.flush();print(base64.urlsafe_b64encode(d).decode().rstrip('='))"], { input: text }).toString().trim();
 
-const mine = { "course/Mine.v": "Definition mine := 0.\n", workspaces: JSON.stringify(["course"]) };
+const mine = { "course/Mine.v": "Definition mine := 0.\n" };
 let page = await fresh(mine);
 await page.goto(`${url}?open=${encodeURIComponent(archive)}&file=B.v`);
 await editorHas(page, "Lemma b");
@@ -103,10 +103,11 @@ check(dialogs.length === 0, "kept: nothing asked");
 const after = await page.evaluate(() => ({
   b: localStorage.getItem("rocq-web:course_2/B.v"),
   active: localStorage.getItem("rocq-web:active"),
-  workspaces: JSON.parse(localStorage.getItem("rocq-web:workspaces")),
 }));
 check(after.b.includes("Definition kept := 3."), "the change kept");
-check(after.active === "course_2/B.v" && after.workspaces.includes("course_2"), `opened, a workspace: ${JSON.stringify(after)}`);
+check(after.active === "course_2/B.v", `opened: ${JSON.stringify(after)}`);
+const rows = await page.locator(".files li.dir.workspace").allTextContents();
+check(rows.some((t) => t.startsWith("course_2/")), `course_2/ a workspace: ${rows}`);
 const u = new URL(page.url());
 check(!u.search && !u.hash, `the page without the link: ${page.url()}`);
 const told = await page.locator(".shared").allTextContents();

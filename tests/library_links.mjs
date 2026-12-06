@@ -37,7 +37,6 @@ const page = await fresh(([t]) => {
   localStorage.clear();
   localStorage.setItem("rocq-web:A.v", t);
   localStorage.setItem("rocq-web:W/C.v", "Definition c := 1.\n");
-  localStorage.setItem("rocq-web:workspaces", JSON.stringify(["W"]));
   // (random, a long link)
   localStorage.setItem("rocq-web:Big.v", `(* ${Array.from({ length: 12000 }, () => Math.random().toString(36)[2]).join("")} *)\n`);
   localStorage.setItem("rocq-web:active", "A.v");
@@ -96,7 +95,7 @@ const without = await link();
 check(!new URL(without).searchParams.has("lib") && (await clipboard()) === without, "the library left out, copied");
 await box("coq-record-update").first().check();
 
-// all the files: those of the library left out, the workspace W kept
+// all the files: those of the library left out, W/ kept
 check((await dialog.locator("label", { hasText: "All files" }).textContent()).includes("3 files"), "all the files: 3");
 await box("All files").check();
 const all = await link();
@@ -144,7 +143,6 @@ await page.context().close();
     if (sessionStorage.getItem("started")) return;
     sessionStorage.setItem("started", "1");
     localStorage.setItem("rocq-web:W/C.v", "(* mine *)\n");
-    localStorage.setItem("rocq-web:workspaces", JSON.stringify(["W"]));
   });
   await other.goto(allLink);
   await other.waitForSelector(".cm-content");
@@ -166,12 +164,12 @@ await page.context().close();
     C: localStorage.getItem("rocq-web:W/C.v"),
     C2: localStorage.getItem("rocq-web:W_2/C.v"),
     big: (localStorage.getItem("rocq-web:Big.v") ?? "").length,
-    ws: JSON.parse(localStorage.getItem("rocq-web:workspaces")),
     active: localStorage.getItem("rocq-web:active"),
   }));
   check(got.A === text && got.active === "A.v", `A.v there and active (${got.active})`);
   check(got.C === "(* mine *)\n" && got.C2 === "Definition c := 1.\n", `W/C.v kept, the link's in W_2/C.v`);
-  check(got.ws.includes("W") && got.ws.includes("W_2"), `W_2 a workspace: ${got.ws}`);
+  const rows = await other.locator(".files li.dir.workspace").allTextContents();
+  check(rows.some((t) => t.startsWith("W/")) && rows.some((t) => t.startsWith("W_2/")), `W_2 a workspace: ${rows}`);
   check(got.big > 10000, "Big.v there");
   await other.context().close();
 }

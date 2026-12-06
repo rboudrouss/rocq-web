@@ -2,7 +2,8 @@
 // folders, Load of a file, a required file that does not compile, a zip
 // archive of the files, a folder imported (a workspace of its own, its
 // project file then written by the user, read again by Rocq), a
-// _RocqProject at the root, workspaces requiring one another, the .vo kept
+// _RocqProject at the root, folders at the root requiring one another and
+// a project deeper in one (workspaces found from the files), the .vo kept
 // from one load of the page to the next, a library from an archive.
 //   node tests/workspace.mjs
 import { execFileSync } from "node:child_process";
@@ -120,20 +121,30 @@ await start();
 await page.waitForTimeout(1500);
 check((await problems()).length === 0, `E.v with MyLib: ${await problems()}`);
 
-// workspaces requiring one another (From Core Require), and the .vo kept
-// from one load of the page to the next
+// without it, folders at the root requiring one another (From Core
+// Require) and a project deeper in one (Deps/Ext/: its modules Ext.*), and
+// the .vo kept from one load of the page to the next
 await page.evaluate(() => {
+  localStorage.removeItem("rocq-web:_RocqProject");
   localStorage.setItem("rocq-web:Core/Base2.v", "Definition core := 2.\n");
-  localStorage.setItem("rocq-web:App/Main.v", "From Core Require Import Base2.\nCheck Core.Base2.core.\nCheck core.\n");
-  const ws = JSON.parse(localStorage.getItem("rocq-web:workspaces") ?? "[]");
-  localStorage.setItem("rocq-web:workspaces", JSON.stringify([...ws, "App", "Core"]));
+  localStorage.setItem("rocq-web:Deps/Ext/_RocqProject", "-R . Ext\n");
+  localStorage.setItem("rocq-web:Deps/Ext/X.v", "Definition x := 3.\n");
+  localStorage.setItem(
+    "rocq-web:App/Main.v",
+    "From Core Require Import Base2.\nCheck Core.Base2.core.\nCheck core.\nFrom Ext Require Import X.\nCheck x.\n",
+  );
   localStorage.setItem("rocq-web:active", "App/Main.v");
 });
 await page.reload();
 await start();
 await page.waitForTimeout(1500);
 const log = () => page.locator(".log").textContent();
-check((await problems()).length === 0, `App/Main.v requiring Core.Base2: ${await problems()}`);
+check((await problems()).length === 0, `App/Main.v requiring Core.Base2 and Ext.X: ${await problems()}`);
+const roots = await page.locator(".files li.dir.workspace").allTextContents();
+check(
+  ["App/", "Core/", "Ext/"].every((w) => roots.some((t) => t.startsWith(w))) && !roots.some((t) => t.startsWith("Deps/")),
+  `the workspaces: ${roots}`,
+);
 check((await log()).includes("compiled Core/Base2.v"), "Core/Base2.v compiled");
 await page.reload();
 await start();
@@ -159,7 +170,6 @@ check(
 await page.evaluate(() => {
   localStorage.setItem("rocq-web:UseMini.v", "From Mini Require Import A.\nCheck mini.\n");
   localStorage.setItem("rocq-web:active", "UseMini.v");
-  localStorage.removeItem("rocq-web:_RocqProject");
 });
 await page.reload();
 await start();

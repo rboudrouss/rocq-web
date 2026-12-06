@@ -113,7 +113,7 @@ check((await page.locator(".problems li").count()) === 0, `B.v checks: ${await p
 await page.close();
 
 // a folder of the user's of the same name: neither shown nor changed
-const mine = { "course/Mine.v": "Definition mine := 0.\n", workspaces: JSON.stringify(["course"]) };
+const mine = { "course/Mine.v": "Definition mine := 0.\n" };
 page = await fresh(mine);
 dialogs = 0;
 await page.goto(`${url}?open=${encodeURIComponent(archive)}`);
@@ -124,7 +124,7 @@ check(dialogs === 0 && (await page.locator(".shared.warning").count()) === 0, "n
 await page.close();
 
 // the same for a library
-page = await fresh({ "coq-record-update/Mine.v": "Definition mine := 0.\n", workspaces: JSON.stringify(["coq-record-update"]) });
+page = await fresh({ "coq-record-update/Mine.v": "Definition mine := 0.\n" });
 await page.goto(`${url}?lib=${encodeURIComponent(repo)}`);
 await page.waitForSelector(".library-entry", { timeout: 120000 });
 check(
