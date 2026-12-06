@@ -4,7 +4,7 @@ import { App } from "./App";
 import { examples, loadExample } from "./lib/examples";
 import { openShared } from "./lib/share";
 import { pickBuild } from "./lib/detect";
-import { setActiveFile, temporary } from "./lib/storage";
+import { dropScratch, fromLink, setActiveFile } from "./lib/storage";
 import { registerServiceWorker } from "./lib/update";
 import { setLibraries } from "./lib/workspaces";
 import "./styles.css";
@@ -31,11 +31,6 @@ async function openExample() {
   const paths = await loadExample(e);
   const file = params.get("file");
   setActiveFile(paths.find((p) => p.endsWith(`/${file}`)) ?? paths[0]);
-  if (!temporary) {
-    params.delete("example");
-    params.delete("file");
-    history.replaceState(null, "", location.pathname + (params.size ? `?${params}` : "") + location.hash);
-  }
 }
 
 // The names of the libraries, which the workspaces' must not hide
@@ -50,10 +45,11 @@ Promise.all([
   libraries().catch(() => {}),
   openExample().catch(() => {}),
   openShared(),
-]).finally(() =>
+]).finally(() => {
+  if (fromLink) dropScratch();
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <App />
     </StrictMode>,
-  ),
-);
+  );
+});

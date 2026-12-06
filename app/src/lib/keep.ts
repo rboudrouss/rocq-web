@@ -1,11 +1,11 @@
-// A temporary session's files kept (?temp, its banner's "Keep these
-// files"): copied from memory into the user's workspace, each folder at the
-// root under its name or, when the user's of that name holds other files,
-// NAME_2... (as a link's, hooks/useOpenLink.ts); a file at the root whose
-// name the user uses with another text renamed N_1.v, a project file at the
-// root left as the user's; its workspaces, its libraries and the folders it
-// opened recorded too, the file open in it opened. What it tells (the
-// folders renamed), for the page loaded again without the link.
+// A temporary session's files kept (a link's, ?temp; "Keep a copy" under
+// the header's badge): copied from memory into the user's workspace, each
+// folder at the root under its name or, when the user's of that name holds
+// other files, NAME_2...; a file at the root whose name the user uses with
+// another text renamed N_1.v, a project file at the root left as the
+// user's; its workspaces, its libraries and the folders it opened recorded
+// too, the file open in it opened. What it tells (the folders renamed), for
+// the page loaded again without the link.
 import { freeFolder } from "./disk";
 import {
   example,
@@ -83,7 +83,7 @@ export function keepTemporary(active: string, records: { libraries: Recorded[]; 
     const folders = new Set(moved.map((r) => r.folder));
     localStorage.setItem(k, JSON.stringify([...theirs.filter((r) => !folders.has(r?.folder)), ...moved]));
   }
-  setActiveFile(rootNames.get(active) ?? move(active));
+  if (files.some(([p]) => p === active)) setActiveFile(rootNames.get(active) ?? move(active));
   return { kept: files.length, told };
 }
 

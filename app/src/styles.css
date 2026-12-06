@@ -49,6 +49,12 @@ header .temporary-badge { display: flex; align-items: center; gap: 0.3rem; white
 header .update-badge { display: flex; align-items: center; gap: 0.3rem; white-space: nowrap; padding: 0.1rem 0.55rem; border-radius: 1rem; border-color: #8fc79c; background: #e3f4e6; color: #1f6b33; }
 .temporary-popover { position: absolute; left: 0; top: calc(100% + 0.4rem); z-index: 30; display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; width: 17rem; padding: 0.6rem 0.75rem; background: #fff; border: 1px solid #ccc; border-radius: 6px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15); font-size: 0.85rem; }
 .temporary-popover p { margin: 0; }
+.temporary-actions { display: flex; flex-direction: column; gap: 0.3rem; align-self: stretch; }
+header .temporary-actions button { display: flex; align-items: flex-start; gap: 0.45rem; padding: 0.3rem 0.5rem; text-align: left; }
+.temporary-actions button svg { flex-shrink: 0; margin-top: 0.1rem; }
+.temporary-actions .muted { display: block; font-size: 0.75rem; }
+header .temporary-actions button.keep { background: #f5c451; border-color: #e6b23a; color: #1d1d1f; font-weight: 600; }
+.temporary-actions button.keep .muted { color: #5c4a14; font-weight: normal; }
 kbd { font-family: ui-monospace, monospace; font-size: 0.8rem; }
 .library-bar { display: flex; justify-content: space-between; align-items: center; padding: 0.3rem 0.75rem; background: #eef3fb; border-bottom: 1px solid #d5deea; font-family: ui-monospace, monospace; font-size: 0.85rem; }
 .library .cm-editor { background: #fcfcfd; }
@@ -177,6 +183,7 @@ button.info:hover, button.info[aria-expanded="true"] { color: #3b6fd8; }
   .library .cm-editor { background: #21252b; }
   header select, .help, .temporary-popover { background: #2b303b; border-color: #444b58; }
   header .temporary-badge { background: #3a321c; border-color: #7a6427; color: #f0d68a; }
+  header .temporary-actions button.keep { background: #f5c451; border-color: #e6b23a; color: #1d1d1f; }
   header .update-badge { background: #1f3326; border-color: #3f7a4e; color: #a3dcb0; }
   .editor .cm-checked { background: #1d3b25; }
   .editor .cm-processing { background: #1e3350; }

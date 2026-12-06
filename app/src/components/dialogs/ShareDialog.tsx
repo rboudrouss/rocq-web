@@ -4,9 +4,8 @@
 // again (?lib=SPEC), the folders opened from a repository or an archive
 // (?open=SPEC: their files then left out, the current one ?file=NAME),
 // others for the link only (a GitHub repository pinned to its last commit
-// by default), a temporary session (?temp: by default when it opens
-// folders; an embed always is one). A warning when the link is too long,
-// and (i) buttons that tell more.
+// by default). Either opens in a temporary session (lib/storage.ts). A
+// warning when the link is too long, and (i) buttons that tell more.
 import { Code, Copy, FolderInput, Info, Link, PackagePlus, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { fetchable, type Libraries, linkSource } from "../../hooks/useLibraries";
@@ -66,8 +65,6 @@ async function pinnedSpec<T extends { owner: string; repo: string; ref: string |
 
 export function ShareDialog({ start, ws, libs, opened, log, close }: Props) {
   const [embed, setEmbed] = useState(false);
-  // (a temporary session, chosen: else when the link opens folders)
-  const [temp, setTemp] = useState<boolean | null>(null);
   const [file, setFile] = useState(start.file);
   const [all, setAll] = useState(false);
   const [checked, setChecked] = useState(() => new Set(start.libraries));
@@ -103,7 +100,6 @@ export function ShareDialog({ start, ws, libs, opened, log, close }: Props) {
   const sources = [...mine.map(linkSource), ...extra].filter((s) => checked.has(s));
   const opens = [...opened.map(openSource), ...openExtra].filter((s) => openChecked.has(s));
   const shownFile = activeFolder && (file || all) ? ws.active.slice(activeFolder.length + 1) : undefined;
-  const temporary = embed || (temp ?? opens.length > 0);
   const text = embed ? embedCode(embedUrl(link)) : link;
 
   const shared = (): Shared => {
@@ -124,14 +120,13 @@ export function ShareDialog({ start, ws, libs, opened, log, close }: Props) {
   };
 
   // The link made again, and copied
-  const key = JSON.stringify([file, all, sources, opens, shownFile, embed, temporary]);
+  const key = JSON.stringify([file, all, sources, opens, shownFile, embed]);
   useEffect(() => {
     let current = true;
     const s = shared();
     shareUrl(s, sources, new URL(location.pathname, location.href).href, {
       open: opens,
       file: shownFile,
-      temp: temporary && !embed,
     }).then(async (u) => {
       if (!current) return;
       setLink(u);
@@ -143,7 +138,7 @@ export function ShareDialog({ start, ws, libs, opened, log, close }: Props) {
         sources.length && plural(sources.length, "library"),
       ];
       log(
-        `${embed ? "embed" : temporary ? "temporary link" : "link"}${what.some(Boolean) ? ` with ${what.filter(Boolean).join(" and ")}` : ""} ${ok ? "copied" : "made"} (${u.length} characters)`,
+        `${embed ? "embed" : "link"}${what.some(Boolean) ? ` with ${what.filter(Boolean).join(" and ")}` : ""} ${ok ? "copied" : "made"} (${u.length} characters)`,
       );
     });
     return () => {
@@ -226,8 +221,8 @@ export function ShareDialog({ start, ws, libs, opened, log, close }: Props) {
           more={
             <>
               <p>
-                <b>Link</b> opens rocq-web with what is checked below. The files travel inside the link, after its{" "}
-                <code>#</code>, and are never uploaded.
+                <b>Link</b> opens rocq-web with what is checked below, in a temporary session. The files travel
+                inside the link, after its <code>#</code>, and are never uploaded.
               </p>
               <p>
                 <b>Embed</b> gives an <code>&lt;iframe&gt;</code> to paste in another site, such as a course or a
@@ -293,31 +288,9 @@ export function ShareDialog({ start, ws, libs, opened, log, close }: Props) {
         <More
           more={
             <p>
-              The visitor's own files stay untouched, and closing the page forgets the session. A button lets them
-              keep its files. An embed is always temporary.
-            </p>
-          }
-        >
-          <label>
-            <input
-              type="checkbox"
-              checked={temporary}
-              disabled={embed}
-              onChange={(e) => setTemp(e.target.checked)}
-            />
-            <span>
-              Temporary session{" "}
-              <span className="muted">{embed ? "always, for an embed" : "nothing saved in the visitor's browser"}</span>
-            </span>
-          </label>
-        </More>
-
-        <More
-          more={
-            <p>
-              Opening the link copies the files into the visitor's browser, unless the session is temporary. A file whose path they already use
-              with another text is renamed, as <code>A_1.v</code> or a folder <code>W_2/</code>. All files leaves
-              out the libraries that the link adds by itself.
+              The link opens these files in a temporary session. The visitor's own files are not touched, and the
+              Temporary session button in the header lets them keep a copy. All files leaves out the libraries that
+              the link adds by itself.
             </p>
           }
         >

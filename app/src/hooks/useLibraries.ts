@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { freeFolder, readInput } from "../lib/disk";
 import { archiveLibrary, fetchLibrary, folderLibrary, gitHubRepository, type Library } from "../lib/library";
 import { requires } from "../lib/project";
-import { forgetLinkedLibraries, linkedLibraries } from "../lib/share";
+import { linkedLibraries } from "../lib/share";
 import { isRocq, temporary } from "../lib/storage";
 import { isLibraryName, moduleName, root } from "../lib/workspaces";
 import type { Workspace } from "./useWorkspace";
@@ -136,7 +136,6 @@ export function useLibraries(ws: Workspace, log: (m: string) => void) {
         if (!fetchable(spec)) log(`?lib=${spec} is neither a GitHub repository (owner/repo[@ref]) nor an archive's URL`);
         else await fromSpec(spec);
       }
-      forgetLinkedLibraries();
     })();
   }, [fromSpec, log, ws]);
 

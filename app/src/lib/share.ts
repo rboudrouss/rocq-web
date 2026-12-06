@@ -1,13 +1,9 @@
 import { canBeWorkspace } from "./workspaces";
 import {
-  isProject,
   isRocq,
-  listFiles,
   listWorkspaces,
-  readFile,
   setActiveFile,
   setWorkspaces,
-  temporary,
   validFolder,
   validName,
   within,
@@ -39,22 +35,18 @@ export type Shared = { active: string | null; files: [string, string][]; workspa
 
 // A link to the page with these files and libraries (?lib=SPEC each),
 // and the folders it opens from where they came from (?open=SPEC each,
-// ?file=NAME the one shown); a temporary session's (?temp, first)
+// ?file=NAME the one shown). It opens in a temporary session.
 export async function shareUrl(
   shared: Shared,
   libraries: string[] = [],
   base = location.href,
-  opens: { open: string[]; file?: string; temp?: boolean } = { open: [] },
+  opens: { open: string[]; file?: string } = { open: [] },
 ) {
   const url = new URL(base);
-  for (const p of ["lib", "open", "file", "temp"]) url.searchParams.delete(p);
+  for (const p of ["lib", "open", "file", "temp", "example", "embed"]) url.searchParams.delete(p);
   for (const l of libraries) url.searchParams.append("lib", l);
   for (const o of opens.open) url.searchParams.append("open", o);
   if (opens.open.length && opens.file) url.searchParams.set("file", opens.file);
-  if (opens.temp) {
-    const rest = url.searchParams.toString();
-    url.search = `?temp${rest ? `&${rest}` : ""}`;
-  }
   const { files, workspaces } = shared;
   if (files.length === 0) url.hash = "";
   else if (files.length === 1 && workspaces.length === 0)
@@ -86,48 +78,19 @@ export async function sharedFiles(): Promise<Shared | null> {
   }
 }
 
-// Opens the files of the URL: written to the user's (those whose path has
-// another text there renamed: a file at the root N_1.v, a folder F_2/; a
-// project file at the root kept as it is, the user's), the
-// workspaces made such, the active one opened, the URL cleaned
+// Opens the files of the URL in the temporary session it starts (its
+// files in memory: lib/storage.ts), the workspaces made such, the active
+// one opened. The URL stays: loading the page again opens the link as sent.
 export async function openShared() {
   const shared = await sharedFiles();
   if (!shared || shared.files.length === 0) return;
-  const mine = new Set(listFiles());
-  const differs = (path: string, text: string) => mine.has(path) && readFile(path) !== text;
-  const top = (p: string) => (p.includes("/") ? p.split("/")[0] : null);
-  // (the new name of each top folder, and of each file at the root)
-  const folders = new Map<string, string>();
-  for (const f of new Set(shared.files.map(([p]) => top(p)).filter((t): t is string => t !== null))) {
-    const inside = shared.files.filter(([p]) => top(p) === f);
-    let to = f;
-    for (let i = 2; inside.some(([p, t]) => differs(to + p.slice(f.length), t)); i++) to = `${f}_${i}`;
-    folders.set(f, to);
-  }
-  const rename = (p: string, text?: string) => {
-    const t = top(p);
-    if (t !== null) return (folders.get(t) ?? t) + p.slice(t.length);
-    let name = p;
-    if (text !== undefined) for (let i = 1; differs(name, text); i++) name = p.replace(/(\.[^./]*)?$/, `_${i}$1`);
-    return name;
-  };
-  const written = new Map<string, string>();
-  for (const [p, text] of shared.files) {
-    if (top(p) === null && isProject(p) && differs(p, text)) continue;
-    const to = rename(p, text);
-    writeFile(to, text);
-    written.set(p, to);
-  }
+  for (const [p, text] of shared.files) writeFile(p, text);
   const ws = listWorkspaces();
-  const renameFolder = (w: string) => {
-    const t = w.split("/")[0];
-    return (folders.get(t) ?? t) + w.slice(t.length);
-  };
-  for (const w of shared.workspaces.map(renameFolder)) if (canBeWorkspace(w, ws)) ws.push(w);
+  for (const w of shared.workspaces) if (canBeWorkspace(w, ws)) ws.push(w);
   setWorkspaces(ws);
-  const active = (shared.active && written.get(shared.active)) ?? [...written.values()].find(isRocq);
+  const paths = shared.files.map(([p]) => p);
+  const active = shared.active && paths.includes(shared.active) ? shared.active : paths.find(isRocq);
   if (active) setActiveFile(active);
-  if (!temporary) history.replaceState(null, "", location.pathname + location.search);
 }
 
 // A link made the page's embedded version (?embed, first)
@@ -152,20 +115,10 @@ export const workspacesOf = (paths: string[], workspaces: string[]) =>
 
 // The libraries of the page's URL (?lib=SPEC, repeated: a GitHub
 // repository, owner/repo[@ref] or its URL, or an archive's URL), added to
-// the user's (hooks/useLibraries.ts), read when the page loads
+// the session's (hooks/useLibraries.ts), read when the page loads
 export const linkedLibraries = [
   ...new Set(new URLSearchParams(location.search).getAll("lib").map((s) => s.trim()).filter(Boolean)),
 ];
-
-// The URL without its libraries, once they are added (temporary: kept, its
-// files are in memory only)
-export function forgetLinkedLibraries() {
-  if (temporary) return;
-  const params = new URLSearchParams(location.search);
-  if (!params.has("lib")) return;
-  params.delete("lib");
-  history.replaceState(null, "", location.pathname + (params.size ? `?${params}` : "") + location.hash);
-}
 
 // The longest links: those that chats, mail and some sites may cut, and
 // those that Chrome and Edge do not open (2 MB)

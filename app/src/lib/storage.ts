@@ -10,13 +10,17 @@ const activeKey = "rocq-web:active";
 const foldersKey = "rocq-web:folders";
 const workspacesKey = "rocq-web:workspaces";
 
-// Embedded in another page (?embed), or a temporary session (?temp: a
-// tutorial, a demo): its files in memory only, for the page's lifetime,
-// not those of the user's workspace, which it neither reads nor changes
-// (the page's settings, such as its panels, are still the user's)
+// Embedded in another page (?embed), or a temporary session: opened from a
+// link (#share=, #files=, ?open=, ?lib=, ?example=) or asked for (?temp).
+// Its files in memory only, for the page's lifetime, not those of the
+// user's workspace, which it neither reads nor changes (the page's
+// settings, such as its panels, are still the user's)
 const params = new URLSearchParams(location.search);
 export const embedded = params.has("embed");
-export const temporary = embedded || params.has("temp");
+export const linkParams = ["open", "lib", "example"];
+export const fromLink =
+  /^#(share|files)=/.test(location.hash) || linkParams.some((p) => params.getAll(p).some((s) => s.trim()));
+export const temporary = embedded || fromLink || params.has("temp");
 class Memory {
   private m = new Map<string, string>();
   get length() {
@@ -100,6 +104,13 @@ const fileKey = (name: string) => (isRocq(name) || isProject(name) ? prefix : ot
 export const readFile = (name: string) => storage.getItem(fileKey(name)) ?? "";
 export const writeFile = (name: string, text: string) => storage.setItem(fileKey(name), text);
 export const removeFile = (name: string) => storage.removeItem(fileKey(name));
+
+// The scratch file, untouched, out of a session whose link brought other
+// Rocq files
+export function dropScratch() {
+  const files = listFiles();
+  if (files.some((f) => isRocq(f) && f !== "scratch.v") && readFile("scratch.v") === example) removeFile("scratch.v");
+}
 
 export function activeFile(files: string[]) {
   const a = storage.getItem(activeKey);

@@ -6,7 +6,7 @@ import { ArrowDown, ArrowDownToLine, ArrowRightToLine, ArrowUp, ArrowUpToLine, C
 import { useState } from "react";
 import type { Move } from "../../hooks/useDocument";
 import { navLabel } from "../../lib/keys";
-import { TemporaryBadge } from "./TemporaryBadge";
+import { type TemporaryActions, TemporaryBadge } from "./TemporaryBadge";
 import { UpdateBadge } from "./UpdateBadge";
 
 export const moves: [Move, string, typeof ArrowDown, string][] = [
@@ -29,8 +29,8 @@ type Props = {
   share: () => void;
   openFull: () => void;
   help: () => void;
-  // (a temporary session) its files kept
-  keep?: () => void;
+  // (a temporary session) its ways out
+  temporary?: TemporaryActions;
   // (a phone) the panels shown or hidden
   mobile?: boolean;
   panels?: () => void;
@@ -74,7 +74,7 @@ export function Header(p: Props) {
           </button>
         )}
         <h1>rocq-web</h1>
-        {p.keep && <TemporaryBadge keep={p.keep} compact />}
+        {p.temporary && <TemporaryBadge actions={p.temporary} compact />}
         <UpdateBadge compact />
         <span className="status" data-status={p.status}>
           {p.status}
@@ -101,7 +101,7 @@ export function Header(p: Props) {
   return (
     <header>
       <h1>rocq-web</h1>
-      {p.keep && <TemporaryBadge keep={p.keep} />}
+      {p.temporary && <TemporaryBadge actions={p.temporary} />}
       <UpdateBadge />
       <span className="status" data-status={p.status}>
         {p.status}

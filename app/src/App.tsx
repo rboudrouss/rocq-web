@@ -36,12 +36,12 @@ import { useQueries } from "./hooks/useQueries";
 import { useRocqSession } from "./hooks/useRocqSession";
 import { useWorkspace } from "./hooks/useWorkspace";
 import { pickBuild } from "./lib/detect";
-import { saveBlob } from "./lib/download";
+import { saveBlob, saveZip } from "./lib/download";
 import { navLabel } from "./lib/keys";
 import { type Example, exampleFiles } from "./lib/examples";
 import { linkedLibraries, shareUrl, workspacesOf } from "./lib/share";
 import { keepTemporary, withoutLink } from "./lib/keep";
-import { embedded, isRocq, temporary } from "./lib/storage";
+import { basename, embedded, fromLink, isRocq, temporary } from "./lib/storage";
 import { root } from "./lib/workspaces";
 
 const compatWarning =
@@ -68,7 +68,7 @@ export function App() {
   // panel, being added)
   useEffect(() => {
     if (embedded) return;
-    if (openedSpecs.length) setPanel("files");
+    if (openedSpecs.length || location.hash.startsWith("#files=")) setPanel("files");
     else if (linkedLibraries.length) setPanel("packages");
   }, [setPanel]);
   const mobile = useMobile();
@@ -108,9 +108,9 @@ export function App() {
   const active = ws.active;
   useEffect(() => setDrawer(false), [active, nav.readOnly]);
 
-  // A temporary session (?temp): told in the header, its changes lost when
-  // the page closes unless kept (lib/keep.ts), the page then loaded again
-  // without the link, what was kept told there
+  // A temporary session (a link, ?temp): told in the header, its changes
+  // lost when the page closes unless kept (lib/keep.ts), the page then
+  // loaded again without the link, what was kept told there
   const leaving = useRef(false);
   const { edited } = ws;
   useEffect(() => {
@@ -121,6 +121,14 @@ export function App() {
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [edited]);
+  // (another link pasted in the address bar: only its # changes, opened as
+  // this one)
+  useEffect(() => {
+    if (embedded) return;
+    const reopen = () => /^#(share|files)=/.test(location.hash) && location.reload();
+    window.addEventListener("hashchange", reopen);
+    return () => window.removeEventListener("hashchange", reopen);
+  }, []);
   const keep = () => {
     ws.flush();
     try {
@@ -128,12 +136,32 @@ export function App() {
         libraries: libs.libraries.map(({ folder, source, pinned }) => ({ folder, source, ...(pinned && { pinned }) })),
         opened: opened.openedFolders,
       });
-      sessionStorage.setItem("rocq-web:kept", [`Kept ${kept} files in this browser`, ...told].join(". "));
+      const files = `${kept} file${kept === 1 ? "" : "s"}`;
+      sessionStorage.setItem("rocq-web:kept", [`Kept ${files} in this browser`, ...told].join(". "));
     } catch (e) {
       sessionStorage.setItem("rocq-web:kept", `Not all the files were kept (${(e as Error).message})`);
     }
     leaving.current = true;
     location.replace(withoutLink());
+  };
+  const sessionFiles = ws.files;
+  const tops = new Set(sessionFiles.map((f) => f.split("/")[0]));
+  const zipName = tops.size === 1 && sessionFiles[0].includes("/") ? `${[...tops][0]}.zip` : "rocq-web.zip";
+  const download = () => {
+    ws.flush();
+    if (sessionFiles.length === 1) saveBlob(new Blob([ws.read(sessionFiles[0])], { type: "text/plain" }), basename(sessionFiles[0]));
+    else saveZip(sessionFiles.map((f) => [f, ws.read(f)]), zipName);
+  };
+  const temporaryActions = {
+    keep,
+    download,
+    downloads: sessionFiles.length === 1 ? basename(sessionFiles[0]) : `as ${zipName}`,
+    leave: () => {
+      if (edited() && !confirm("Go back to your files? The changes made in this session will be lost.")) return;
+      leaving.current = true;
+      location.replace(withoutLink());
+    },
+    fromLink,
   };
   const [kept, setKept] = useState(keptMessage);
 
@@ -201,7 +229,7 @@ export function App() {
         share={share}
         openFull={openFull}
         help={() => setHelp(!help)}
-        keep={temporary && !embedded ? keep : undefined}
+        temporary={temporary && !embedded ? temporaryActions : undefined}
         mobile={mobile}
         panels={embedded ? undefined : () => setDrawer(!drawer)}
       />

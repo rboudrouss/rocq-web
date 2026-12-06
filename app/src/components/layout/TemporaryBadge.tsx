@@ -1,9 +1,19 @@
-// The header's sign of a temporary session (?temp): clicked, what it means
-// and a button that keeps its files (lib/keep.ts)
-import { Hourglass } from "lucide-react";
+// The header's sign of a temporary session (a link, ?temp): clicked, what
+// it means and its ways out: its files kept in the user's (lib/keep.ts),
+// downloaded, or left for the user's own
+import { Download, FolderInput, Hourglass, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-export function TemporaryBadge({ keep, compact }: { keep: () => void; compact?: boolean }) {
+export type TemporaryActions = {
+  keep: () => void;
+  download: () => void;
+  // (what download saves: a file's name, or "a zip")
+  downloads: string;
+  leave: () => void;
+  fromLink: boolean;
+};
+
+export function TemporaryBadge({ actions, compact }: { actions: TemporaryActions; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -31,10 +41,33 @@ export function TemporaryBadge({ keep, compact }: { keep: () => void; compact?: 
       </button>
       {open && (
         <div className="temporary-popover" role="dialog" aria-label="Temporary session">
-          <p>Nothing is saved in this browser, and closing the page loses the changes. Your own files are left as they are.</p>
-          <button className="button" onClick={keep} title="Copy these files into your workspace, and leave the session">
-            Keep these files
-          </button>
+          <p>
+            {actions.fromLink && "Opened from a link. "}Nothing is saved in this browser, and closing the page loses the
+            changes. Your own files are not touched.
+          </p>
+          <div className="temporary-actions">
+            <button className="keep" onClick={actions.keep} title="Copy these files beside your own, and open them">
+              <FolderInput size={14} />
+              <span>
+                Keep a copy <span className="muted">in my files</span>
+              </span>
+            </button>
+            <button
+              onClick={() => {
+                actions.download();
+                setOpen(false);
+              }}
+            >
+              <Download size={14} />
+              <span>
+                Download {actions.downloads} <span className="muted">nothing kept in this browser</span>
+              </span>
+            </button>
+            <button onClick={actions.leave} title="Leave this session and reopen your own files as you left them">
+              <Undo2 size={14} />
+              <span>Back to my files</span>
+            </button>
+          </div>
         </div>
       )}
     </span>

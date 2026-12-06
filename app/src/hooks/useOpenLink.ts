@@ -1,11 +1,10 @@
 // The files of the page's link (?open=SPEC, repeated; lib/library.ts's
-// fetchProject): a GitHub repository or one of its folders, or an archive's
-// URL, its files imported in a folder of their name (a workspace; name_2...
-// when the user's folder of that name holds other files, told), the one of
-// ?file=NAME opened, else the first Rocq file; the URL then cleaned
-// (temporary: kept, its files are in memory only, fetched at each load).
-// The folders opened so are kept with their source, which the Share dialog
-// puts in a link instead of their files.
+// fetchProject): a GitHub repository or one of its folders, or an
+// archive's URL, its files imported in a folder of their name (a
+// workspace), in the temporary session the link opens (lib/storage.ts),
+// the one of ?file=NAME opened, else the first Rocq file. The folders
+// opened so are kept with their source, which the Share dialog puts in a
+// link instead of their files.
 import { useEffect, useRef, useState } from "react";
 import { freeFolder } from "../lib/disk";
 import { fetchProject, openable } from "../lib/library";
@@ -22,14 +21,6 @@ export const openedSpecs = [...new Set(params.getAll("open").map((s) => s.trim()
 export type Opened = { folder: string; source: string; pinned?: string };
 // Its spec in a link
 export const openSource = (o: Opened) => o.pinned ?? o.source;
-
-function forget() {
-  if (temporary) return;
-  const p = new URLSearchParams(location.search);
-  p.delete("open");
-  p.delete("file");
-  history.replaceState(null, "", location.pathname + (p.size ? `?${p}` : "") + location.hash);
-}
 
 export function useOpenLink(ws: Workspace, log: (m: string) => void) {
   // (temporary: in memory, as its files are)
@@ -54,7 +45,7 @@ export function useOpenLink(ws: Workspace, log: (m: string) => void) {
     const { files: mine, folders, workspaces } = ws.current.current;
     const to = freeFolder(name, files, { files: mine, folders: [...folders, ...workspaces] }, ws.read);
     if (to !== name) {
-      const m = `The folder ${name}/ already holds other files: the link's files are in ${to}/, yours are unchanged`;
+      const m = `The folder ${name}/ already holds other files of the link: those of ${spec} are in ${to}/`;
       setNotice(m);
       log(m);
     }
@@ -97,10 +88,9 @@ export function useOpenLink(ws: Workspace, log: (m: string) => void) {
         : undefined;
       const active = named ?? all.find(isRocq);
       if (active) ws.select(active);
-      // (a temporary session: the scratch file, untouched, not beside them)
-      if (temporary && active && ws.current.current.files.includes("scratch.v") && ws.read("scratch.v") === example)
+      // (the scratch file, untouched, not beside them)
+      if (active && ws.current.current.files.includes("scratch.v") && ws.read("scratch.v") === example)
         ws.remove("scratch.v", false);
-      if (opened.length) forget();
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [log, ws]);
