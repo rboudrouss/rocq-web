@@ -119,13 +119,20 @@ directory.
 
 ### Workspaces
 
-A folder can be a workspace, a Rocq project of its own. Its files are the
-modules `NAME.*`, where `NAME` is the folder's name, as its project file
-says. That file is generated (`-R . NAME`) unless the user writes one in the
-folder (`_RocqProject` or `_CoqProject`, menu "Write its _RocqProject").
-Files outside any workspace are the modules `Workspace.DIR.NAME`, unless a
-`_RocqProject` at the root says otherwise. Imported folders and examples
-become workspaces. Workspaces do not nest.
+A workspace is a folder checked as a Rocq project of its own. Workspaces are
+not chosen by the user but found from the files: a folder with a project
+file (`_RocqProject` or `_CoqProject`) is one, unless a folder above it
+is, and so is each folder at the root that holds none and that the root's
+project file, if any, does not bind (`-R . MyLib` binds them all, as in a
+project of Rocq's own layout). Workspaces do not nest. A folder at the root without a project file has its files as the
+modules `NAME.*`, where `NAME` is the folder's name, through a generated
+project file (`-R . NAME`), which the user can write instead (menu "Write
+its _RocqProject"). The other files, at the root or in a folder at the root
+that holds a project deeper, are the modules `Workspace.DIR.NAME`, unless a
+`_RocqProject` at the root says otherwise. In Mopsa, workspaces told the
+analyser which files to analyse together; Rocq finds that by itself through
+`Require`, so only the load path is left to set, and it follows from the
+folders.
 
 Each workspace sees the others, and files at the root see all of them. Their
 modules are required by qualified name (`From Lib Require Base`,
@@ -150,7 +157,7 @@ document is reopened.
 
 ### Libraries added by the user
 
-A library of Rocq files is added as a workspace from the Packages panel ("Add
+A library of Rocq files is added in a folder at the root, a workspace, from the Packages panel ("Add
 a library", `app/src/hooks/useLibraries.ts` and `app/src/lib/library.ts`).
 Archives imported from the Files panel become libraries too. A library can
 come from a GitHub repository, an archive URL whose server allows it, or an

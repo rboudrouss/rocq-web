@@ -15,9 +15,10 @@ covered by the tests yet.
 **Files.** Files live in folders in the browser, shown as a tree with
 folding, a context menu and drag and drop. Folders can be picked, dropped
 from disk, or opened on disk with Chrome's File System Access API (edits are
-written back). Each imported folder is a workspace with a generated or
-hand-written project file, read again when it changes, and the root can have
-a `_RocqProject` too. Files and folders export as zip archives. `Load`
+written back). Each folder at the root is a workspace, its modules named
+after it, and so is a folder with its own project file, read again when it
+changes. The root can have a `_RocqProject` too, which then holds the
+folders it binds. Files and folders export as zip archives. `Load`
 works, and files Rocq writes (`Extraction`) are shown and downloadable. A
 link shares the current file or all files, their text in the URL, with
 their libraries (see Libraries).
