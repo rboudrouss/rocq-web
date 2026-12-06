@@ -1,5 +1,5 @@
-// A library of Rocq files added as a workspace (lib/workspaces.ts: the
-// others require its modules by their qualified names): from a GitHub
+// A library of Rocq files added in a folder at the root, a workspace
+// (lib/workspaces.ts: the others require its modules by their qualified names): from a GitHub
 // repository, through jsDelivr (which serves a repository's files to other
 // sites, CORS, where GitHub's archives do not), from the URL of an archive,
 // or from an archive or a folder on disk. Its files: its project file, the

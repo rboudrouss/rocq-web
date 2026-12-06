@@ -3,24 +3,21 @@
 // folder at the root under its name or, when the user's of that name holds
 // other files, NAME_2...; a file at the root whose name the user uses with
 // another text renamed N_1.v, a project file at the root left as the
-// user's; its workspaces, its libraries and the folders it opened recorded
-// too, the file open in it opened. What it tells (the folders renamed), for
-// the page loaded again without the link.
+// user's; its libraries and the folders it opened recorded too, the file
+// open in it opened. What it tells (the folders renamed), for the page
+// loaded again without the link.
 import { freeFolder } from "./disk";
 import {
   example,
   isProject,
   listFiles,
   listFolders,
-  listWorkspaces,
   readFile,
   setActiveFile,
   setFolders,
-  setWorkspaces,
   toUserStorage,
   writeFile,
 } from "./storage";
-import { canBeWorkspace } from "./workspaces";
 
 type Recorded = { folder: string; source: string; pinned?: string };
 
@@ -32,7 +29,6 @@ export function keepTemporary(active: string, records: { libraries: Recorded[]; 
     .map((p) => [p, readFile(p)] as const)
     .filter(([p, t]) => !(p === "scratch.v" && t === example));
   const emptyFolders = listFolders();
-  const workspaces = listWorkspaces();
 
   toUserStorage();
   // (each folder at the root, where it goes)
@@ -41,11 +37,10 @@ export function keepTemporary(active: string, records: { libraries: Recorded[]; 
   const tops = new Set([
     ...files.filter(([p]) => p.includes("/")).map(([p]) => head(p)),
     ...emptyFolders.map(head),
-    ...workspaces.map(head),
   ]);
   for (const name of tops) {
     const inside = files.filter(([p]) => p.startsWith(`${name}/`)).map(([p, text]) => ({ path: p.slice(name.length + 1), text }));
-    const to = freeFolder(name, inside, { files: listFiles(), folders: [...listFolders(), ...listWorkspaces()] }, readFile);
+    const to = freeFolder(name, inside, { files: listFiles(), folders: listFolders() }, readFile);
     renamed.set(name, to);
     if (to !== name) told.push(`The folder ${name}/ already holds other files: the session's are in ${to}/, yours are unchanged`);
     for (const { path, text } of inside) writeFile(`${to}/${path}`, text);
@@ -67,9 +62,6 @@ export function keepTemporary(active: string, records: { libraries: Recorded[]; 
   }
 
   setFolders([...listFolders(), ...emptyFolders.map(move)]);
-  const ws = listWorkspaces();
-  for (const w of workspaces.map(move)) if (!ws.includes(w) && canBeWorkspace(w, ws)) ws.push(w);
-  setWorkspaces(ws);
   for (const [key, list] of Object.entries(records)) {
     const k = `rocq-web:${key}`;
     let theirs: Recorded[] = [];

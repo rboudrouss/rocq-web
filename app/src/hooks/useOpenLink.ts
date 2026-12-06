@@ -42,8 +42,8 @@ export function useOpenLink(ws: Workspace, log: (m: string) => void) {
       setProgress(`fetching ${spec}: ${done} of ${total} files`),
     );
     if (!files.some((f) => isRocq(f.path))) throw new Error(`${spec} has no Rocq files (.v)`);
-    const { files: mine, folders, workspaces } = ws.current.current;
-    const to = freeFolder(name, files, { files: mine, folders: [...folders, ...workspaces] }, ws.read);
+    const { files: mine, folders } = ws.current.current;
+    const to = freeFolder(name, files, { files: mine, folders }, ws.read);
     if (to !== name) {
       const m = `The folder ${name}/ already holds other files of the link: those of ${spec} are in ${to}/`;
       setNotice(m);

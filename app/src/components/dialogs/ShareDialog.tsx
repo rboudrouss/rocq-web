@@ -12,7 +12,7 @@ import { fetchable, type Libraries, linkSource } from "../../hooks/useLibraries"
 import { type Opened, openSource } from "../../hooks/useOpenLink";
 import type { Workspace } from "../../hooks/useWorkspace";
 import { gitHubFolder, gitHubRepository, isCommit, latestCommit, openable, openSpec } from "../../lib/library";
-import { embedCode, embedUrl, longUrl, maxUrl, type Shared, shareUrl, workspacesOf } from "../../lib/share";
+import { embedCode, embedUrl, longUrl, maxUrl, type Shared, shareUrl } from "../../lib/share";
 
 // What the dialog shares when it opens (file: the current one; libraries:
 // their sources, checked)
@@ -107,7 +107,6 @@ export function ShareDialog({ start, ws, libs, opened, log, close }: Props) {
     return {
       active: paths.includes(ws.active) ? ws.active : null,
       files: paths.map((p) => [p, ws.read(p)]),
-      workspaces: workspacesOf(paths, ws.workspaces),
     };
   };
 

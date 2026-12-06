@@ -1,8 +1,8 @@
-// The rows of the files' tree: folders (folded by a click, workspaces
-// marked), files (opened by a click), each dragged onto a folder to move
+// The rows of the files' tree: folders (folded by a click, a workspace's
+// logical name told when it is not the folder's), files (opened by a click), each dragged onto a folder to move
 // it, with a menu on a right click; and the row where a name is typed (a
 // new file or folder, a rename)
-import { ChevronDown, ChevronRight, FileCode2, FileCog, FileText, Folder, FolderOpen, Layers } from "lucide-react";
+import { ChevronDown, ChevronRight, FileCode2, FileCog, FileText, Folder, FolderOpen } from "lucide-react";
 import { type DragEvent, type FormEvent, type MouseEvent, useState } from "react";
 import { isOnDisk } from "../../lib/disk";
 import { isProject, isRocq } from "../../lib/storage";
@@ -15,7 +15,7 @@ export type TreeProps = {
   active: string;
   collapsed: Set<string>;
   workspaces: string[];
-  // workspace folder -> its project file is the user's
+  // workspace folder -> it has a project file
   custom: (folder: string) => boolean;
   logical: (folder: string) => string;
   dragOver: string | null;
@@ -119,15 +119,14 @@ export function FileTree(props: TreeProps & { depth?: number; parent?: string })
                 onContextMenu={(e) => props.menu(e, n)}
                 onClick={() => props.toggle(n.path)}
                 style={pad(depth)}
-                title={ws ? `Workspace of the modules ${props.logical(n.path)}.*` : n.path}
+                title={ws ? `The modules ${props.logical(n.path)}.*` : n.path}
               >
                 <span className="row-icon chevron">{folded ? <ChevronRight size={13} /> : <ChevronDown size={13} />}</span>
-                <span className="row-icon">{ws ? <Layers size={14} /> : folded ? <Folder size={14} /> : <FolderOpen size={14} />}</span>
+                <span className="row-icon">{folded ? <Folder size={14} /> : <FolderOpen size={14} />}</span>
                 {n.name}/
-                {ws && (
-                  <span className="ws-chip" title={props.custom(n.path) ? "Its own project file" : "Its project file is generated"}>
+                {ws && props.logical(n.path) !== n.name && (
+                  <span className="ws-chip" title={props.custom(n.path) ? "Named by its project file" : "Its name made a Rocq name"}>
                     {props.logical(n.path)}
-                    {props.custom(n.path) ? " · custom" : ""}
                   </span>
                 )}
               </li>

@@ -1,9 +1,8 @@
 // The examples of public/examples (index.json): files written in a folder
-// named after them, a workspace of its own (its modules ID.*), from the
-// menu or a link (?example=ID).
+// named after them (its modules ID.*), from the menu or a link
+// (?example=ID).
 import type { DiskFile } from "./disk";
-import { listFiles, listWorkspaces, readFile, setWorkspaces, writeFile } from "./storage";
-import { canBeWorkspace } from "./workspaces";
+import { listFiles, readFile, writeFile } from "./storage";
 
 export type Example = { id: string; title: string; description: string; files: string[] };
 
@@ -31,13 +30,9 @@ export async function exampleFiles(e: Example): Promise<DiskFile[]> {
   return texts.map(([f, text]) => ({ path: `${dir}/${f}`, text }));
 }
 
-// Writes an example's files (before the page starts: a link), its folder a
-// workspace: their paths
+// Writes an example's files (before the page starts: a link): their paths
 export async function loadExample(e: Example): Promise<string[]> {
   const files = await exampleFiles(e);
   for (const { path, text } of files) writeFile(path, text);
-  const dir = files[0]?.path.split("/")[0];
-  const ws = listWorkspaces();
-  if (dir && !ws.includes(dir) && canBeWorkspace(dir, ws)) setWorkspaces([...ws, dir]);
   return files.map((f) => f.path);
 }

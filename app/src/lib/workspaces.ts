@@ -1,9 +1,11 @@
-// Workspaces (docs/design.md): folders checked as Rocq projects of their
-// own, each with its project file (its load path), and the root of the
-// files, the files in no workspace. A workspace's project file is
-// generated (its files are the modules NAME.*, NAME the folder's name) unless
-// the user writes one in it (_RocqProject or _CoqProject). In the worker the
-// files are under /workspace, each workspace a workspace folder of coq-lsp.
+// Workspaces (docs/design.md): the folders checked as Rocq projects of
+// their own, each with its project file (its load path), found from the
+// files, and the root of the files, the files in no workspace. A folder
+// with a project file (_RocqProject or _CoqProject) is one, unless a folder
+// above it is; so is each folder at the root that holds none and that the
+// root's project file does not bind, its project file generated (its files
+// are the modules NAME.*, NAME the folder's name). In the worker the files are under /workspace, each workspace a
+// workspace folder of coq-lsp.
 import { basename, dirname, isProject, isRocq, within } from "./storage";
 
 export const root = "";
@@ -40,10 +42,20 @@ export function workspaceOf(path: string, workspaces: string[]) {
   return best;
 }
 
-// Whether a folder can become a workspace: not the root, not in a
-// workspace nor containing one (workspaces are disjoint)
-export const canBeWorkspace = (folder: string, workspaces: string[]) =>
-  folder !== root && !workspaces.some((w) => within(folder, w) || within(w, folder));
+// The workspaces of these files and folders (those without files too)
+export function workspacesIn(files: string[], folders: string[], read: (name: string) => string) {
+  const projects = files.filter(isProject).map(dirname).filter((d) => d !== root);
+  const outer = projects.filter((d) => !projects.some((o) => o !== d && within(d, o)));
+  const rootProject = customProject(root, files);
+  const bound = rootProject ? parseLoadPath(root, read(rootProject)).map(([d]) => d) : [];
+  const tops = new Set([...files.filter((f) => f.includes("/")), ...folders].map((p) => p.split("/")[0]));
+  const plain = [...tops].filter(
+    (t) => !outer.some((o) => within(o, t)) && !bound.some((d) => within(t, d) || within(d, t)),
+  );
+  return [...new Set([...outer, ...plain])].sort();
+}
+
+export const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 // The project file a workspace's user wrote, if any
 export function customProject(dir: string, files: string[]) {

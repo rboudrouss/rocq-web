@@ -1,14 +1,12 @@
 // The user's files, in the browser's local storage: "rocq-web:PATH" for
 // each Rocq file (NAME.v, DIR/NAME.v) and project file, "rocq-web:+PATH"
 // for the others (+ is in no path, so that they are not taken for the
-// page's settings, "rocq-web:KEY"), and the lists of the folders (those
-// without files too) and of the workspaces, and the file open in the
-// editor.
+// page's settings, "rocq-web:KEY"), the list of the folders without files,
+// and the file open in the editor.
 const prefix = "rocq-web:";
 const otherPrefix = "rocq-web:+";
 const activeKey = "rocq-web:active";
 const foldersKey = "rocq-web:folders";
-const workspacesKey = "rocq-web:workspaces";
 
 // Embedded in another page (?embed), or a temporary session: opened from a
 // link (#share=, #files=, ?open=, ?lib=, ?example=) or asked for (?temp).
@@ -131,7 +129,3 @@ const writeList = (key: string, list: string[]) => storage.setItem(key, JSON.str
 // The folders created without files yet (those of the files are implicit)
 export const listFolders = () => readList(foldersKey);
 export const setFolders = (list: string[]) => writeList(foldersKey, list);
-
-// The folders that are workspaces (docs/design.md, "Workspaces")
-export const listWorkspaces = () => readList(workspacesKey);
-export const setWorkspaces = (list: string[]) => writeList(workspacesKey, list);

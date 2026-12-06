@@ -8,7 +8,7 @@ const shortcuts = [
   ["F8, Shift+F8", "Next or previous error or warning"],
   ["F12, Ctrl+click", "Go to the definition"],
   ["Ctrl+Space", "Complete a name, or a symbol after a backslash (\\forall)"],
-  ["Right click (files)", "New file or folder, import, workspaces, rename, download"],
+  ["Right click (files)", "New file or folder, import, project files, rename, download"],
 ];
 
 export function HelpPopover({ close }: { close: () => void }) {

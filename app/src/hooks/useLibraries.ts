@@ -1,5 +1,5 @@
-// The libraries of Rocq files the user added (lib/library.ts), each a
-// workspace of its own: added from the Packages panel (a GitHub repository,
+// The libraries of Rocq files the user added (lib/library.ts), each in a
+// folder at the root: added from the Packages panel (a GitHub repository,
 // an archive's URL, an archive or a folder on disk), from the Files panel (archives
 // imported) or from the page's URL (?lib=SPEC), listed with their modules and
 // where they came from.
@@ -49,10 +49,10 @@ export function useLibraries(ws: Workspace, log: (m: string) => void) {
         const lib = await get();
         if (!lib.files.some((f) => isRocq(f.path))) throw new Error(`${source} has no Rocq files (.v)`);
         // (a library's own folder: updated)
-        const { files, folders, workspaces } = ws.current.current;
+        const { files, folders } = ws.current.current;
         const folder = latest.current.some((l) => l.folder === lib.name)
           ? lib.name
-          : freeFolder(lib.name, lib.files, { files, folders: [...folders, ...workspaces] }, ws.read);
+          : freeFolder(lib.name, lib.files, { files, folders }, ws.read);
         if (folder !== lib.name) {
           const m = `The folder ${lib.name}/ already holds other files: the library ${source} is in ${folder}/, yours are unchanged`;
           setNotice(m);
@@ -112,7 +112,7 @@ export function useLibraries(ws: Workspace, log: (m: string) => void) {
 
   // (those still in the files, a library's folder deleted there too)
   const libraries: AddedLibrary[] = added
-    .filter((l) => ws.workspaces.includes(l.folder))
+    .filter((l) => ws.folders.includes(l.folder))
     .map((l) => ({
       ...l,
       modules: ws.files
@@ -130,7 +130,7 @@ export function useLibraries(ws: Workspace, log: (m: string) => void) {
     (async () => {
       for (const spec of linkedLibraries) {
         const present = latest.current.some(
-          (l) => (l.source === spec || l.pinned === spec) && ws.current.current.workspaces.includes(l.folder),
+          (l) => (l.source === spec || l.pinned === spec) && ws.current.current.files.some((f) => f.startsWith(`${l.folder}/`)),
         );
         if (present) continue;
         if (!fetchable(spec)) log(`?lib=${spec} is neither a GitHub repository (owner/repo[@ref]) nor an archive's URL`);

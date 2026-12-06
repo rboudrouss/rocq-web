@@ -1,6 +1,6 @@
 // The files' panel: the tree of the files and folders, its toolbar (new
 // file or folder, a folder imported from disk, the workspace as a zip
-// archive), a menu on each row (workspaces, project files, rename,
+// archive), a menu on each row (project files, rename,
 // download, delete), files and folders dragged onto a folder (moved) or
 // dropped from disk (imported), and the files Rocq wrote.
 import {
@@ -12,7 +12,6 @@ import {
   FolderInput,
   FolderPlus,
   FolderSync,
-  Layers,
   PackagePlus,
   Pencil,
   RotateCcw,
@@ -23,7 +22,7 @@ import { type DragEvent, type MouseEvent, useEffect, useMemo, useRef, useState }
 import { saveBlob, saveZip } from "../../lib/download";
 import { canOpenFolder, openFolder, readDropped, readInput } from "../../lib/disk";
 import { basename, dirname, isProject, isRocq, projectFile, validFolder, validName, within } from "../../lib/storage";
-import { canBeWorkspace, customProject, generatedProject, root, workspaceName } from "../../lib/workspaces";
+import { customProject, generatedProject, root, workspaceName } from "../../lib/workspaces";
 import type { Libraries } from "../../hooks/useLibraries";
 import type { Workspace } from "../../hooks/useWorkspace";
 import { usePersistentState } from "../../hooks/usePersistentState";
@@ -138,12 +137,6 @@ export function FilesPanel({ ws, produced, viewProduced, downloadProduced, log, 
       const isWs = ws.workspaces.includes(node.path);
       const custom = customProject(node.path, ws.files);
       items.push("-");
-      if (isWs || canBeWorkspace(node.path, ws.workspaces))
-        items.push({
-          label: isWs ? "Not a workspace" : "Make it a workspace",
-          icon: <Layers size={14} />,
-          action: () => ws.toggleWorkspace(node.path),
-        });
       if (isWs)
         items.push(
           custom
@@ -243,7 +236,7 @@ export function FilesPanel({ ws, produced, viewProduced, downloadProduced, log, 
         </button>
         <button
           className="icon-button"
-          title="Import a folder (a workspace of its own), or drop one here"
+          title="Import a folder, or drop one here"
           aria-label="Import folder"
           onClick={() => importFolder(root)}
         >
@@ -346,12 +339,10 @@ export function FilesPanel({ ws, produced, viewProduced, downloadProduced, log, 
           for (const f of all.filter((f) => !isArchive(f))) dt.items.add(f);
           const list = dt.files.length ? dt.files : null;
           if (list) {
-            // (files, not a folder: none becomes a workspace)
             const found = await readInput(list);
             ws.importFiles(
               found.map((f) => ({ ...f, path: basename(f.path) })),
               importInto.current,
-              { workspaces: false },
             );
           }
           e.target.value = "";

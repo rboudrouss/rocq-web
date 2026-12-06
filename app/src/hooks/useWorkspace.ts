@@ -1,5 +1,5 @@
 // The user's files (lib/storage.ts) as React state: the files, folders
-// and workspaces, the file open in the editor, the texts being edited
+// and workspaces (found from them), the file open in the editor, the texts being edited
 // (saved after a pause), and the operations of the files' panel. Each
 // change of a file is reported to a mirror (the worker's copy of the
 // files: hooks/useRocqSession.ts).
@@ -8,21 +8,19 @@ import { type DiskFile, forgetOnDisk, movedOnDisk, placed as placedPath, saveToD
 import {
   activeFile,
   dirname,
+  isProject,
   isRocq,
   listFiles,
   listFolders,
-  listWorkspaces,
   readFile,
   removeFile,
   setActiveFile,
   setFolders,
-  setWorkspaces,
-  validFolder,
   validName,
   within,
   writeFile,
 } from "../lib/storage";
-import { canBeWorkspace, generatedProject, root } from "../lib/workspaces";
+import { generatedProject, root, sameList, workspacesIn } from "../lib/workspaces";
 
 export type Mirror = {
   // a file written (null: removed)
@@ -39,7 +37,7 @@ const moved = (path: string, from: string, to: string) =>
 export function useWorkspace(log: (message: string) => void) {
   const [files, setFiles] = useState(listFiles);
   const [folders, setFolderList] = useState(listFolders);
-  const [workspaces, setWorkspaceList] = useState(listWorkspaces);
+  const [workspaces, setWorkspaceList] = useState(() => workspacesIn(files, folders, readFile));
   const [active, setActive] = useState(() => activeFile(files));
   // (for the callbacks of the worker and of Rocq)
   const state = useRef({ files, folders, workspaces, active });
@@ -55,15 +53,27 @@ export function useWorkspace(log: (message: string) => void) {
 
   // The texts being edited, saved (to the browser, to their file on disk,
   // to the worker)
+  // The workspaces found again from the files (the root's project file
+  // decides which folders it binds)
+  const findWorkspaces = useCallback((fs: string[], ds: string[]) => {
+    const ws = workspacesIn(fs, ds, readFile);
+    if (sameList(ws, state.current.workspaces)) return;
+    setWorkspaceList(ws);
+    state.current.workspaces = ws;
+    mirror.current?.workspacesChanged();
+  }, []);
+
   const flush = useCallback(() => {
     window.clearTimeout(saveTimer.current);
+    const rootProject = [...texts.current.keys()].some((n) => isProject(n) && !n.includes("/"));
     for (const [name, text] of texts.current) {
       writeFile(name, text);
       saveToDisk(name, text).catch((e: Error) => log(`${name} was not saved to disk (${e.message})`));
       mirror.current?.write(name, text);
     }
     texts.current.clear();
-  }, [log]);
+    if (rootProject) findWorkspaces(state.current.files, listFolders());
+  }, [findWorkspaces, log]);
 
   const edit = useCallback(
     (name: string, text: string) => {
@@ -77,13 +87,13 @@ export function useWorkspace(log: (message: string) => void) {
 
   const refresh = useCallback(() => {
     const fs = listFiles();
+    const ds = listFolders();
     setFiles(fs);
-    setFolderList(listFolders());
-    setWorkspaceList(listWorkspaces());
+    setFolderList(ds);
     state.current.files = fs;
-    state.current.workspaces = listWorkspaces();
+    findWorkspaces(fs, ds);
     return fs;
-  }, []);
+  }, [findWorkspaces]);
 
   const select = useCallback(
     (name: string) => {
@@ -126,7 +136,6 @@ export function useWorkspace(log: (message: string) => void) {
       changed.current = true;
       if (from === to || within(to, from)) return;
       flush();
-      const ws = state.current.workspaces;
       for (const f of listFiles())
         if (within(f, from) && from !== root) {
           const t = moved(f, from, to);
@@ -136,9 +145,6 @@ export function useWorkspace(log: (message: string) => void) {
           movedOnDisk(f, t);
         }
       setFolders(listFolders().map((d) => moved(d, from, to)));
-      const nextWs = ws.map((w) => moved(w, from, to));
-      const wsChanged = nextWs.some((w, i) => w !== ws[i]);
-      setWorkspaces(nextWs);
       const fs = refresh();
       const a = moved(state.current.active, from, to);
       if (a !== state.current.active) {
@@ -146,7 +152,6 @@ export function useWorkspace(log: (message: string) => void) {
         setActive(a);
         setActiveFile(a);
       }
-      if (wsChanged) mirror.current?.workspacesChanged();
       if (!fs.includes(state.current.active)) select(fs.find(isRocq) ?? fs[0]);
     },
     [flush, refresh, select],
@@ -164,11 +169,7 @@ export function useWorkspace(log: (message: string) => void) {
           mirror.current?.write(f, null);
         }
       setFolders(listFolders().filter((d) => !within(d, path)));
-      const ws = listWorkspaces();
-      const rest = ws.filter((w) => !within(w, path));
-      setWorkspaces(rest);
       const fs = refresh();
-      if (rest.length !== ws.length) mirror.current?.workspacesChanged();
       if (!fs.includes(state.current.active)) {
         const next = fs.find(isRocq) ?? fs[0];
         state.current.active = next;
@@ -179,25 +180,11 @@ export function useWorkspace(log: (message: string) => void) {
     [refresh],
   );
 
-  const toggleWorkspace = useCallback(
-    (folder: string) => {
-      changed.current = true;
-      const ws = listWorkspaces();
-      if (ws.includes(folder)) setWorkspaces(ws.filter((w) => w !== folder));
-      else if (canBeWorkspace(folder, ws)) setWorkspaces([...ws, folder]);
-      else return log(`${folder} cannot be a workspace, workspaces do not contain one another`);
-      refresh();
-      mirror.current?.workspacesChanged();
-    },
-    [log, refresh],
-  );
-
-  // Files from disk, under the folder [into] (the root: ""): each folder
-  // imported at the root becomes a workspace. Files that differ from those
-  // of the same path replace them once confirmed. The first Rocq file is
-  // opened (unless select: false). The paths written.
+  // Files from disk, under the folder [into] (the root: ""). Files that
+  // differ from those of the same path replace them once confirmed. The
+  // first Rocq file is opened (unless select: false). The paths written.
   const importFiles = useCallback(
-    (found: DiskFile[], into: string, options: { workspaces?: boolean; select?: boolean } = {}) => {
+    (found: DiskFile[], into: string, options: { select?: boolean } = {}) => {
       const placed = found
         .map(({ path, text }) => ({ path: placedPath(path, into), text }))
         .filter(({ path }) => validName(path));
@@ -210,14 +197,7 @@ export function useWorkspace(log: (message: string) => void) {
       if (replaced.length && !confirm(`Replace ${replaced.length} files (${replaced.slice(0, 5).join(", ")})?`)) return [];
       flush();
       for (const { path, text } of placed) write(path, text);
-      if (options.workspaces ?? into === root) {
-        const ws = listWorkspaces();
-        const tops = [...new Set(placed.filter(({ path }) => path.includes("/")).map(({ path }) => path.split("/")[0]))];
-        const added = tops.filter((t) => validFolder(t) && canBeWorkspace(t, ws));
-        if (added.length) setWorkspaces([...ws, ...added]);
-      }
       refresh();
-      mirror.current?.workspacesChanged();
       log(`imported ${placed.length} files${into ? ` into ${into}` : ""}`);
       const first = placed.find(({ path }) => isRocq(path));
       if (first && (options.select ?? true)) select(first.path);
@@ -232,7 +212,7 @@ export function useWorkspace(log: (message: string) => void) {
       changed.current = true;
       const path = dir ? `${dir}/_RocqProject` : "_RocqProject";
       const files = listFiles();
-      if (!files.includes(path)) write(path, generatedProject(dir, files, listWorkspaces(), read));
+      if (!files.includes(path)) write(path, generatedProject(dir, files, state.current.workspaces, read));
       refresh();
       select(path);
     },
@@ -245,9 +225,8 @@ export function useWorkspace(log: (message: string) => void) {
   const allFolders = useMemo(() => {
     const out = new Set(folders);
     for (const f of files) for (let d = dirname(f); d; d = dirname(d)) out.add(d);
-    for (const w of workspaces) out.add(w);
     return [...out].sort();
-  }, [files, folders, workspaces]);
+  }, [files, folders]);
 
   return {
     files,
@@ -263,7 +242,6 @@ export function useWorkspace(log: (message: string) => void) {
     createFolder,
     move,
     remove,
-    toggleWorkspace,
     importFiles,
     customizeProject,
     edited,

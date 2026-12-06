@@ -39,7 +39,7 @@ import { pickBuild } from "./lib/detect";
 import { saveBlob, saveZip } from "./lib/download";
 import { navLabel } from "./lib/keys";
 import { type Example, exampleFiles } from "./lib/examples";
-import { linkedLibraries, shareUrl, workspacesOf } from "./lib/share";
+import { linkedLibraries, shareUrl } from "./lib/share";
 import { keepTemporary, withoutLink } from "./lib/keep";
 import { basename, embedded, fromLink, isRocq, temporary } from "./lib/storage";
 import { root } from "./lib/workspaces";
@@ -173,7 +173,7 @@ export function App() {
   const openFull = async () => {
     const text = ws.read(active);
     const page = new URL(location.pathname, location.href).href;
-    const shared = { active, files: [[active, text]] as [string, string][], workspaces: workspacesOf([active], ws.workspaces) };
+    const shared = { active, files: [[active, text]] as [string, string][] };
     window.open(await shareUrl(shared, libs.requiredBy(active, text), page), "_blank", "noopener");
   };
   const openExample = async (e: Example) => {

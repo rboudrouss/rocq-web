@@ -13,9 +13,7 @@
 .files li.dir:hover, .files li:not(.folder):not(.dir):hover { background: #f0f2f6; }
 .files li.on:hover { background: #dde6f8; }
 .files li.dir.drop { background: #dfe8fb; outline: 1px solid #3b6fd8; }
-.files li.dir.workspace { color: #2f5bb7; font-weight: 600; }
 .files .row-icon { display: inline-flex; color: #8a919e; flex: none; }
-.files li.dir.workspace .row-icon { color: #3b6fd8; }
 .files .chevron { width: 13px; }
 .files .ws-chip { margin-left: auto; margin-right: 0.3rem; font-family: system-ui, sans-serif; font-size: 0.68rem; font-weight: 500; padding: 0 0.35rem; border-radius: 0.6rem; background: #e5ecfa; color: #2f5bb7; }
 .files li.editing { display: block; padding-right: 0.3rem; }
@@ -34,8 +32,6 @@
   .files li.on:hover { background: #34405a; }
   .files li button.name { color: #d7dae0; }
   .files li.dir { color: #aab1bd; }
-  .files li.dir.workspace { color: #8fb4ff; }
-  .files li.dir.workspace .row-icon { color: #8fb4ff; }
   .files li.dir.drop { background: #2f3a52; }
   .files .ws-chip { background: #2f3a52; color: #8fb4ff; }
 }
