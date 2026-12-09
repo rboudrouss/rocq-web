@@ -1,0 +1,23 @@
+diff --git a/coq/init.ml b/coq/init.ml
+--- a/coq/init.ml
++++ b/coq/init.ml
+@@ -38,10 +38,15 @@
+   let payload = Message.Payload.make ?range ?quickFix msg in
+   q := (lvl, payload) :: !q
+ 
+-let mk_fb_handler q Feedback.{ contents; _ } =
+-  match contents with
+-  | Message (lvl, loc, qf, msg) -> add_message lvl loc qf msg q
+-  | _ -> ()
++let mk_fb_handler q =
++  let console = !Topfmt.std_ft in
++  fun Feedback.{ contents; _ } ->
++    match contents with
++    | Message (lvl, loc, qf, msg) when !Topfmt.std_ft != console ->
++      (* Redirect temporarily installs its file formatter while the command runs. *)
++      Topfmt.std_logger ?pre_hdr:(Topfmt.pr_phase ?loc ()) ~qf lvl msg
++    | Message (lvl, loc, qf, msg) -> add_message lvl loc qf msg q
++    | _ -> ()
+ 
+ let coq_init opts =
+   (* Global settings, c.f. https://github.com/rocq-prover/rocq/pull/18821 *)
