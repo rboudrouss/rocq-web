@@ -13,11 +13,11 @@ export const rootName = "Workspace";
 export const workerDir = (dir: string) => (dir === root ? "/workspace" : `/workspace/${dir}`);
 export const workerUri = (path: string) => `file:///workspace/${path}`;
 
-// Warnings off for every workspace: Extraction writes in the workspace; a
-// folder bound again (the root's -R . covers the workspaces' folders, which
-// its project binds again to their names, and Rocq's load path is shared
-// by the workspaces)
-const args = "-arg -w -arg -extraction-default-directory,-overriding-logical-loadpath\n";
+// Warnings off for every workspace: Extraction and Redirect write in the
+// workspace; a folder bound again (the root's -R . covers the workspaces'
+// folders, which its project binds again to their names, and Rocq's load
+// path is shared by the workspaces)
+const args = "-arg -w -arg -extraction-default-directory,-default-output-directory,-overriding-logical-loadpath\n";
 
 // The names of the libraries (the first part of their modules: Stdlib,
 // Ltac2, mathcomp...), which a workspace's must not hide (main.tsx sets
