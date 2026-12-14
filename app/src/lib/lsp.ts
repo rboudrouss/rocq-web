@@ -11,6 +11,7 @@ export type Diagnostic = { range: Range; severity: number; message: string };
 export type Hyp = { names: string[]; def?: Text | null; ty: Text };
 export type Goal = { hyps: Hyp[]; ty: Text };
 export type GoalsResult = {
+  position?: Position;
   // the sentence's
   range?: Range | null;
   goals?: { goals: Goal[]; stack: [Goal[], Goal[]][]; shelf: Goal[]; given_up: Goal[] };

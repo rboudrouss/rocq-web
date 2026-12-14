@@ -4,7 +4,7 @@
 // the goals, the moves between them; the keyboard open, the goals on a line
 // over it. The state is in the hooks (hooks/), the views in the components
 // (components/).
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HelpPopover } from "./components/dialogs/HelpPopover";
 import { type ShareStart, ShareDialog } from "./components/dialogs/ShareDialog";
 import { Editor, type EditorHandle } from "./components/editor/Editor";
@@ -42,7 +42,8 @@ import { type Example, exampleFiles } from "./lib/examples";
 import { linkedLibraries, shareUrl } from "./lib/share";
 import { keepTemporary, withoutLink } from "./lib/keep";
 import { basename, embedded, fromLink, isRocq, temporary } from "./lib/storage";
-import { root } from "./lib/workspaces";
+import { offsetAt, redirectedTo, sentences } from "./lib/sentences";
+import { root, workerDir } from "./lib/workspaces";
 
 const compatWarning =
   "This browser runs the compatibility build of Rocq (no WebAssembly JSPI or memory64), slower and limited to 4 GB of memory. Chrome or Edge 137 and later run the full build.";
@@ -201,9 +202,29 @@ export function App() {
       ? "Nothing checked yet. ↓ checks the next sentence, a line's number up to it."
       : `Nothing checked yet. ${navLabel("ArrowDown")} checks the next sentence, ${navLabel("ArrowRight")} up to the cursor.`
     : undefined;
+  const written = (sentence: string) => {
+    const file = redirectedTo(sentence);
+    const inWorkspace = `${workerDir(root)}/`;
+    const path = file?.startsWith(inWorkspace) ? file.slice(inWorkspace.length) : file?.replace(/^(\.\/)+/, "");
+    return path && doc.produced.some(([p]) => p === path) ? path : null;
+  };
+  const at = doc.goals?.now?.position;
+  const sentence = useMemo(() => {
+    if (!at) return "";
+    const text = ws.read(active);
+    const s = sentences(text).filter((s) => s.start <= offsetAt(text, at)).pop();
+    return s ? text.slice(s.start, s.end) : "";
+  }, [at, active, ws]);
   const goals = (
     <div className="goals" data-testid="goals">
-      <Goals result={doc.goals?.now ?? null} before={doc.goals?.before ?? null} hint={hint} error={doc.stopped} />
+      <Goals
+        result={doc.goals?.now ?? null}
+        before={doc.goals?.before ?? null}
+        hint={hint}
+        error={doc.stopped}
+        output={written(sentence)}
+        viewOutput={nav.viewProduced}
+      />
     </div>
   );
   const problems = <ProblemsPanel diagnostics={doc.diagnostics} goTo={nav.goTo} depError={doc.depError} />;
@@ -213,7 +234,7 @@ export function App() {
       {problemsBadge && <span className="badge"> •</span>}
     </>
   );
-  const query = <QueryPanel results={queries.results} run={queries.run} />;
+  const query = <QueryPanel results={queries.results} run={queries.run} output={written} viewOutput={nav.viewProduced} />;
   const logPanel = <LogPanel lines={lines} />;
   return (
     <div className={["app", embedded && "embed", mobile && "mobile", keyboard && "keyboard"].filter(Boolean).join(" ")}>

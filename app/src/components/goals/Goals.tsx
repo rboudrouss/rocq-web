@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Goal, GoalsResult, Hyp } from "../../lib/lsp";
 import { added, type Text } from "../../lib/pp";
+import { OutputLink } from "../ui/OutputLink";
 import { PpView } from "./Pp";
 
 // The panel's width in characters
@@ -115,11 +116,13 @@ const text = (m: Text | { level: number; text: Text }) => (typeof m === "object"
 
 // [result]: the goals after a sentence, [before]: before it (hint: shown
 // without goals; error: the one the checking stopped before)
-export function Goals({ result, before, hint, error }: {
+export function Goals({ result, before, hint, error, output, viewOutput }: {
   result: GoalsResult | null;
   before: GoalsResult | null;
   hint?: string;
   error?: string | null;
+  output?: string | null;
+  viewOutput?: (path: string) => void;
 }) {
   const [ref, width] = useColumns();
   // (off by default, as in RocqIDE)
@@ -192,6 +195,7 @@ export function Goals({ result, before, hint, error }: {
           <PpView text={text(m)} width={width} />
         </pre>
       ))}
+      {output && <OutputLink path={output} view={viewOutput} />}
     </div>
   );
 }

@@ -8,6 +8,8 @@
 .icon-button { display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; padding: 0.2rem; border-radius: 4px; color: #666; }
 .icon-button:hover:not(:disabled) { background: #e8ebf1; color: #1d1d1f; }
 .icon-button:disabled { opacity: 0.4; cursor: default; }
+.output-link button { border: 0; background: none; padding: 0; font: inherit; color: #3b6fd8; cursor: pointer; }
+.output-link button:hover { text-decoration: underline; }
 @media (prefers-color-scheme: dark) {
   .context-menu { background: #282c34; border-color: #444b58; }
   .context-menu button:hover:not(:disabled) { background: #333946; }
@@ -15,4 +17,5 @@
   .context-menu button.danger { color: #ff7b7b; }
   .icon-button { color: #9198a5; }
   .icon-button:hover:not(:disabled) { background: #333946; color: #e6e8ec; }
+  .output-link button { color: #7aa5ff; }
 }

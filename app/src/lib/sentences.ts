@@ -91,6 +91,16 @@ export function sentenceAt(list: Sentence[], offset: number): Sentence | undefin
   return found;
 }
 
+const control = /^\s*(?:(?:Time|Instructions|Fail|Succeed)\b|Timeout\s+\d+|Profile\b(?:\s+"(?:[^"]|"")*")?|Redirect\s+"((?:[^"]|"")*)")/;
+
+export function redirectedTo(sentence: string): string | null {
+  let file: string | null = null;
+  let m: RegExpExecArray | null;
+  for (let s = sentence; (m = control.exec(s)); s = s.slice(m[0].length))
+    if (m[1] !== undefined) file = m[1].replace(/""/g, '"');
+  return file === null ? null : `${file}.out`;
+}
+
 // Offsets and LSP positions (UTF-16 code units, as JavaScript strings)
 export function offsetAt(text: string, p: { line: number; character: number }) {
   let o = 0;

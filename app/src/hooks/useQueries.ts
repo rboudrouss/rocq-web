@@ -15,10 +15,12 @@ export function useQueries({ session, ws, doc }: { session: Session; ws: Workspa
       const active = ws.current.current.active;
       if (!c || !session.ready.current || !isRocq(active)) return;
       const add = (r: QueryResult) => setResults((q) => [r, ...q.slice(0, 30)]);
-      c.run(workerUri(active), doc.version.current, doc.cursor.current, command).then(
-        (r) => add({ command, messages: r.feedback.map(([, m]) => m) }),
-        (e: Error) => add({ command, messages: [], error: e.message }),
-      );
+      c.run(workerUri(active), doc.version.current, doc.cursor.current, command)
+        .then(
+          (r) => add({ command, messages: r.feedback.map(([, m]) => m) }),
+          (e: Error) => add({ command, messages: [], error: e.message }),
+        )
+        .then(doc.listProduced);
     },
     [session, ws, doc],
   );

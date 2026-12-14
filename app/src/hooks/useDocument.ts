@@ -407,6 +407,7 @@ export function useDocument({
     symbols,
     depError,
     produced,
+    listProduced,
     stepByStep,
     changeMode,
     stopped,
