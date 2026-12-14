@@ -117,6 +117,16 @@ so `Load` reads them. Files Rocq writes there, like `Extraction` output, are
 listed, shown and downloadable. `/workspace` is the worker's current
 directory.
 
+`Redirect` writes what Rocq prints during its command to a file. Rocq swaps
+its formatters for the command, which only coqc's console prints to, so
+coq-lsp's feeder writes Rocq's messages there while they are swapped
+(patch 0006). Its warnings stay in the diagnostics too, and its errors only
+go there, as coqc prints them after the command. coq-lsp
+caches the result of each command for a state, so a command that writes
+files runs again when its result comes from the cache, its cached state kept
+(patch 0007). Otherwise undoing an edit left the files of the edited
+version.
+
 ### Workspaces
 
 A workspace is a folder checked as a Rocq project of its own. Workspaces are
