@@ -85,7 +85,9 @@ default, as in RocqIDE).
 **Navigation.** The file outline comes from documentSymbol. Queries at the
 cursor (`Search`, `About`, `Check`...) go through petanque and leave the
 document unchanged. Go to definition works in the user's files and in the
-libraries' sources, which open read only.
+libraries' sources, which open read only. The editor shows coqdoc's
+comments `(** ... *)` as text: titles, `[code]`, emphasis, lists and code
+blocks, their markup kept and editable.
 
 **Interrupts.** An edit interrupts the command being checked, reductions
 included. After `Eval compute`, Rocq is idle again about a second after the
