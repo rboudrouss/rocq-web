@@ -1,7 +1,8 @@
 // The examples (app/public/examples), each opened by its link
 // (?example=ID, a temporary session: not in the workspace) and checked
-// without problems, the Examples panel and a tutorial of the Rocq Platform
-// docs, and the page embedded (?embed): its
+// without problems, the Examples panel (an example apart from the files,
+// kept) and a tutorial of the Rocq Platform docs, and the page embedded
+// (?embed): its
 // files not in the workspace either (headless Chromium, as tests/browser.mjs).
 //   node tests/examples.mjs [ID...]
 import { join } from "node:path";
@@ -50,22 +51,55 @@ await idle(page);
 await page.locator('nav.activity button[aria-label="Examples"]').click();
 await page.waitForSelector(".examples li");
 check((await page.locator(".examples ul").first().locator("li").count()) === list.length, "the panel lists the examples");
-await page.locator(".examples li", { hasText: "Lists" }).click();
-await page.waitForTimeout(500);
-check((await page.locator("header .file").textContent()).startsWith("Lists"), "opened from the panel");
+
+// Opened from the panel apart from the user's files, kept by the bar's
+// button or by an edit, dropped by another example or a reload
+const showExamples = async () => {
+  if (!(await page.locator(".examples").isVisible())) await page.locator('nav.activity button[aria-label="Examples"]').click();
+};
+const openFromPanel = async (title) => {
+  await showExamples();
+  await page.locator(".examples li", { hasText: title }).first().click();
+  await page.waitForSelector('.status:not([data-status="Idle"])', { timeout: 15000 }).catch(() => {});
+  await idle(page);
+};
+const saved = (path) => page.evaluate((p) => localStorage.getItem(`rocq-web:${p}`), path);
+const file = () => page.locator("header .file").textContent();
+const bar = () => page.locator(".example-bar").isVisible();
+await openFromPanel("Lists");
+check((await file()) === "Lists/Lists.v" && (await bar()) && (await saved("Lists/Lists.v")) === null, "opened apart from the files");
+check((await problems(page)).length === 0, "the example apart checked");
+await openFromPanel("Several files");
+await page.locator('nav.activity button[aria-label="Files"]').click();
+await page.locator(".files button.name", { hasText: "Proofs.v" }).click();
+await page.waitForSelector('.status:not([data-status="Idle"])', { timeout: 15000 }).catch(() => {});
+await idle(page);
+check((await problems(page)).length === 0, "Modules/Proofs.v apart requires Modules/Defs.v apart");
+check(!(await page.locator(".files button.name", { hasText: "Lists.v" }).count()), "the previous example apart dropped");
+await page.locator(".example-bar button").click();
+check(!(await bar()) && (await saved("Modules/Defs.v")) !== null && (await saved("Modules/Proofs.v")) !== null, "Add to files keeps it");
+await openFromPanel("Several files");
+check((await file()) === "Modules/Defs.v" && !(await bar()), "an example kept opened among the files");
+await openFromPanel("First proofs");
+await page.locator(".cm-content").click();
+await page.keyboard.press("Control+End");
+await page.keyboard.type("\n(* mine *)");
+await page.waitForTimeout(1000);
+check(!(await bar()) && (await saved("Basics/Basics.v"))?.endsWith("(* mine *)"), "an edit keeps it");
 
 // a tutorial of the Rocq Platform docs, at their last commit
-if (!(await page.locator(".examples").isVisible())) await page.locator('nav.activity button[aria-label="Examples"]').click();
+await showExamples();
 const docs = page.locator(".examples ul").nth(1).locator("li");
 await docs.first().waitFor({ timeout: 60000 });
 check((await docs.count()) > 10, `the panel lists the Rocq Platform docs (${await docs.count()})`);
-await docs.filter({ hasText: "Intro Patterns" }).click();
-await page.waitForSelector('.status:not([data-status="Idle"])', { timeout: 15000 }).catch(() => {});
-await idle(page);
+await openFromPanel("Intro Patterns");
 const tutorial = await page.locator("header .file").textContent();
 check(tutorial.endsWith("/tutorial_intro_patterns.v") && (await problems(page)).length === 0, `${tutorial} checked`);
 const rendered = async (c) => (await page.locator(`.cm-content .${c}`).count()) > 0;
 check((await rendered("cm-doc-h1")) && (await rendered("cm-doc-h3")), "its coqdoc comments rendered");
+await page.reload();
+await idle(page);
+check(!(await page.locator(".files button.name", { hasText: "tutorial_intro_patterns.v" }).count()), "an example apart gone after a reload");
 
 // embedded
 const keys = await page.evaluate(() => Object.keys(localStorage).length);
