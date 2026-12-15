@@ -1,7 +1,7 @@
 // The examples of public/examples (index.json) and the tutorials of the
-// Rocq Platform docs: files written in a folder named after them (its
-// modules ID.*), from the menu or a link (?example=ID, those of
-// public/examples).
+// Rocq Platform docs: files in a folder named after them (its modules
+// ID.*), opened apart from the user's files from the menu, or written from
+// a link (?example=ID, those of public/examples).
 import type { DiskFile } from "./disk";
 import { latestCommit } from "./library";
 import { listFiles, readFile, writeFile } from "./storage";

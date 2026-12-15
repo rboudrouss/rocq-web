@@ -277,6 +277,7 @@ export function FilesPanel({ ws, produced, viewProduced, downloadProduced, log, 
           <FileTree
             nodes={tree}
             active={ws.active}
+            apart={ws.apart}
             collapsed={collapsed}
             workspaces={ws.workspaces}
             custom={(f) => customProject(f, ws.files) !== null}

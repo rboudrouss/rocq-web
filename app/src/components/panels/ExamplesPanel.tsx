@@ -43,6 +43,7 @@ export function ExamplesPanel({
   const repository = `https://github.com/${platformDocs.owner}/${platformDocs.repo}`;
   return (
     <div className="examples">
+      <p className="muted">An example opens apart from your files. Editing it adds it to them.</p>
       {list === null && <p className="muted">Loading…</p>}
       {list && <List list={list} open={open} />}
       <h3>

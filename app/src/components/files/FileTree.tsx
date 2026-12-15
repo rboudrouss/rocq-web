@@ -13,6 +13,8 @@ export type Editing = { kind: "file" | "folder"; parent: string; from?: string }
 export type TreeProps = {
   nodes: TreeNode[];
   active: string;
+  // (the files of an example opened apart, not the user's)
+  apart: string[];
   collapsed: Set<string>;
   workspaces: string[];
   // workspace folder -> it has a project file
@@ -87,7 +89,12 @@ export function FileTree(props: TreeProps & { depth?: number; parent?: string })
               onDrop={(e) => props.drop(e, parent)}
               onContextMenu={(e) => props.menu(e, n)}
             >
-              <button className="name" title={n.path} style={pad(depth)} onClick={() => props.open(n.path)}>
+              <button
+                className={`name${props.apart.includes(n.path) ? " apart" : ""}`}
+                title={props.apart.includes(n.path) ? `${n.path}, an example not in your files until you edit it` : n.path}
+                style={pad(depth)}
+                onClick={() => props.open(n.path)}
+              >
                 <span className="row-icon">{isProject(n.path) ? (
                     <FileCog size={14} />
                   ) : isRocq(n.path) ? (

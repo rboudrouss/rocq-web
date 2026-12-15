@@ -9,6 +9,7 @@
 import { freeFolder } from "./disk";
 import {
   example,
+  isApart,
   isProject,
   listFiles,
   listFolders,
@@ -24,8 +25,9 @@ type Recorded = { folder: string; source: string; pinned?: string };
 const head = (p: string) => p.split("/")[0];
 
 export function keepTemporary(active: string, records: { libraries: Recorded[]; opened: Recorded[] }) {
-  // (the session's, untouched scratch.v left out)
+  // (the session's, untouched scratch.v and an example apart left out)
   const files = listFiles()
+    .filter((p) => !isApart(p))
     .map((p) => [p, readFile(p)] as const)
     .filter(([p, t]) => !(p === "scratch.v" && t === example));
   const emptyFolders = listFolders();

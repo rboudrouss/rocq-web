@@ -179,7 +179,7 @@ export function App() {
   };
   const openExample = async (e: Example) => {
     try {
-      ws.importFiles(await exampleFiles(e), root);
+      ws.openExample(await exampleFiles(e));
     } catch (err) {
       log((err as Error).message);
     }
@@ -330,6 +330,12 @@ export function App() {
         {mobile && drawer && <div className="scrim" onClick={() => setDrawer(false)} />}
         <section className="center">
           <div className="editor-wrap" hidden={nav.readOnly !== null}>
+            {ws.apart.includes(active) && (
+              <div className="library-bar example-bar">
+                <span className="muted">An example, not in your files. Editing it adds it to them.</span>
+                <button onClick={ws.keepExample}>Add to files</button>
+              </div>
+            )}
             <Editor
               key={active}
               ref={editor}

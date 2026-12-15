@@ -83,6 +83,21 @@ export const basename = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 // Whether [path] is [dir] or under it ("" is the root, above everything)
 export const within = (path: string, dir: string) => dir === "" || path === dir || path.startsWith(dir + "/");
 
+// An example opened from the Examples panel, apart from the user's files:
+// in memory until kept
+const apart = new Map<string, string>();
+export const apartFiles = () => [...apart.keys()];
+export const isApart = (path: string) => apart.has(path);
+export function setApart(files: { path: string; text: string }[]) {
+  apart.clear();
+  for (const { path, text } of files) apart.set(path, text);
+}
+export function keepApart() {
+  for (const [path, text] of apart) storage.setItem(fileKey(path), text);
+  apart.clear();
+}
+export const inUserFiles = (path: string) => storage.getItem(fileKey(path)) !== null;
+
 export function listFiles(): string[] {
   const names: string[] = [];
   for (let i = 0; i < storage.length; i++) {
@@ -95,13 +110,17 @@ export function listFiles(): string[] {
     writeFile("scratch.v", example);
     names.push("scratch.v");
   }
-  return names.sort();
+  return [...new Set([...names, ...apart.keys()])].sort();
 }
 
 const fileKey = (name: string) => (isRocq(name) || isProject(name) ? prefix : otherPrefix) + name;
-export const readFile = (name: string) => storage.getItem(fileKey(name)) ?? "";
-export const writeFile = (name: string, text: string) => storage.setItem(fileKey(name), text);
-export const removeFile = (name: string) => storage.removeItem(fileKey(name));
+export const readFile = (name: string) => apart.get(name) ?? storage.getItem(fileKey(name)) ?? "";
+export const writeFile = (name: string, text: string) =>
+  apart.has(name) ? apart.set(name, text) : storage.setItem(fileKey(name), text);
+export function removeFile(name: string) {
+  apart.delete(name);
+  storage.removeItem(fileKey(name));
+}
 
 // The scratch file, untouched, out of a session whose link brought other
 // Rocq files

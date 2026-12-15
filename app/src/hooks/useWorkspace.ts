@@ -2,19 +2,25 @@
 // and workspaces (found from them), the file open in the editor, the texts being edited
 // (saved after a pause), and the operations of the files' panel. Each
 // change of a file is reported to a mirror (the worker's copy of the
-// files: hooks/useRocqSession.ts).
+// files: hooks/useRocqSession.ts). An example opened from the Examples
+// panel stays apart from the user's files until it is changed or kept.
 import { useCallback, useMemo, useRef, useState } from "react";
 import { type DiskFile, forgetOnDisk, movedOnDisk, placed as placedPath, saveToDisk } from "../lib/disk";
 import {
   activeFile,
+  apartFiles,
   dirname,
+  inUserFiles,
+  isApart,
   isProject,
   isRocq,
+  keepApart,
   listFiles,
   listFolders,
   readFile,
   removeFile,
   setActiveFile,
+  setApart,
   setFolders,
   validName,
   within,
@@ -39,6 +45,7 @@ export function useWorkspace(log: (message: string) => void) {
   const [folders, setFolderList] = useState(listFolders);
   const [workspaces, setWorkspaceList] = useState(() => workspacesIn(files, folders, readFile));
   const [active, setActive] = useState(() => activeFile(files));
+  const [apart, setApartList] = useState<string[]>([]);
   // (for the callbacks of the worker and of Rocq)
   const state = useRef({ files, folders, workspaces, active });
   state.current = { files, folders, workspaces, active };
@@ -75,14 +82,30 @@ export function useWorkspace(log: (message: string) => void) {
     if (rootProject) findWorkspaces(state.current.files, listFolders());
   }, [findWorkspaces, log]);
 
+  const keepExample = useCallback(() => {
+    if (apartFiles().length === 0) return;
+    const folder = apartFiles()[0].split("/")[0];
+    keepApart();
+    setApartList([]);
+    log(`${folder}/ added to your files`);
+  }, [log]);
+  // (a change in the folder of the example apart keeps it)
+  const keepIfIn = useCallback(
+    (path: string) => {
+      if (apartFiles().some((f) => within(path, f.split("/")[0]))) keepExample();
+    },
+    [keepExample],
+  );
+
   const edit = useCallback(
     (name: string, text: string) => {
+      if (isApart(name)) keepExample();
       changed.current = true;
       texts.current.set(name, text);
       window.clearTimeout(saveTimer.current);
       saveTimer.current = window.setTimeout(flush, 500);
     },
-    [flush],
+    [flush, keepExample],
   );
 
   const refresh = useCallback(() => {
@@ -113,21 +136,23 @@ export function useWorkspace(log: (message: string) => void) {
 
   const createFile = useCallback(
     (path: string, text = "") => {
+      keepIfIn(path);
       changed.current = true;
       write(path, text);
       refresh();
       select(path);
     },
-    [refresh, select],
+    [keepIfIn, refresh, select],
   );
 
   const createFolder = useCallback(
     (path: string) => {
+      keepIfIn(path);
       changed.current = true;
       setFolders([...listFolders(), path]);
       refresh();
     },
-    [refresh],
+    [keepIfIn, refresh],
   );
 
   // A file or a folder renamed or moved (a file of the same path replaced)
@@ -135,6 +160,8 @@ export function useWorkspace(log: (message: string) => void) {
     (from: string, to: string) => {
       changed.current = true;
       if (from === to || within(to, from)) return;
+      if (apartFiles().some((f) => within(f, from))) keepExample();
+      keepIfIn(to);
       flush();
       for (const f of listFiles())
         if (within(f, from) && from !== root) {
@@ -154,7 +181,7 @@ export function useWorkspace(log: (message: string) => void) {
       }
       if (!fs.includes(state.current.active)) select(fs.find(isRocq) ?? fs[0]);
     },
-    [flush, refresh, select],
+    [flush, keepExample, keepIfIn, refresh, select],
   );
 
   // A file, or a folder and what is in it (byUser: a change of the user's)
@@ -169,6 +196,7 @@ export function useWorkspace(log: (message: string) => void) {
           mirror.current?.write(f, null);
         }
       setFolders(listFolders().filter((d) => !within(d, path)));
+      setApartList(apartFiles());
       const fs = refresh();
       if (!fs.includes(state.current.active)) {
         const next = fs.find(isRocq) ?? fs[0];
@@ -195,6 +223,7 @@ export function useWorkspace(log: (message: string) => void) {
       const mine = new Set(listFiles());
       const replaced = placed.filter(({ path, text }) => mine.has(path) && read(path) !== text).map(({ path }) => path);
       if (replaced.length && !confirm(`Replace ${replaced.length} files (${replaced.slice(0, 5).join(", ")})?`)) return [];
+      for (const { path } of placed) keepIfIn(path);
       flush();
       for (const { path, text } of placed) write(path, text);
       refresh();
@@ -203,20 +232,40 @@ export function useWorkspace(log: (message: string) => void) {
       if (first && (options.select ?? true)) select(first.path);
       return placed.map(({ path }) => path);
     },
-    [flush, log, read, refresh, select],
+    [flush, keepIfIn, log, read, refresh, select],
+  );
+
+  // An example's files, apart from the user's (the previous example apart
+  // dropped), or opened among them when they are there already
+  const openExample = useCallback(
+    (found: DiskFile[]) => {
+      flush();
+      const first = found.find(({ path }) => isRocq(path))?.path ?? found[0]?.path;
+      if (!first) return;
+      const old = apartFiles();
+      const there = found.every(({ path, text }) => !isApart(path) && inUserFiles(path) && readFile(path) === text);
+      setApart(there ? [] : found);
+      for (const f of old) if (!found.some(({ path }) => path === f)) mirror.current?.write(f, inUserFiles(f) ? readFile(f) : null);
+      if (!there) for (const { path, text } of found) mirror.current?.write(path, text);
+      setApartList(apartFiles());
+      refresh();
+      select(first);
+    },
+    [flush, refresh, select],
   );
 
   // A workspace's project file, written from the generated one to change it
   const customizeProject = useCallback(
     (dir: string) => {
-      changed.current = true;
       const path = dir ? `${dir}/_RocqProject` : "_RocqProject";
+      keepIfIn(path);
+      changed.current = true;
       const files = listFiles();
       if (!files.includes(path)) write(path, generatedProject(dir, files, state.current.workspaces, read));
       refresh();
       select(path);
     },
-    [read, refresh, select],
+    [keepIfIn, read, refresh, select],
   );
 
   const edited = useCallback(() => changed.current, []);
@@ -243,6 +292,9 @@ export function useWorkspace(log: (message: string) => void) {
     move,
     remove,
     importFiles,
+    openExample,
+    apart,
+    keepExample,
     customizeProject,
     edited,
     // (current, for callbacks outside of React's renders)
