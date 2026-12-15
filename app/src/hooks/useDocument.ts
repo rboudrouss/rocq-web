@@ -6,7 +6,7 @@
 // (Extraction...).
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { EditorHandle } from "../components/editor/Editor";
-import { navKey } from "../lib/keys";
+import { keyName, navKey } from "../lib/keys";
 import type { CompletionItem, Diagnostic, DocumentSymbol, GoalsResult, Position } from "../lib/lsp";
 import { offsetAt, positionAt, type Sentence, sentenceAt, sentences } from "../lib/sentences";
 import { isProject, isRocq } from "../lib/storage";
@@ -361,6 +361,17 @@ export function useDocument({
     }),
     [move, problem],
   );
+  // (the focus out of the editor and of the fields, on the page)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const run = keys[keyName(e)];
+      if (!run || e.defaultPrevented || (e.target as Element | null)?.closest?.("input, textarea, select, [contenteditable]")) return;
+      e.preventDefault();
+      run(cursor.current);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [keys]);
 
   const changeMode = useCallback(
     (step: boolean) => {
