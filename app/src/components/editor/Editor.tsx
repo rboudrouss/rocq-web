@@ -183,8 +183,8 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
           callbacks.current.plain ? [] : rocq,
           lintGutter(),
           // (the part being checked shown over the part checked: inside it)
-          checked,
           processing,
+          checked,
           autocompletion({ override: [complete] }),
           hoverTooltip(async (v, pos) => {
             const h = await callbacks.current.hover?.(position(v.state.doc, pos));
