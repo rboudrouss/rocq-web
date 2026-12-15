@@ -1,5 +1,8 @@
-// Rocq's syntax, roughly: comments, strings, vernacular keywords, tactics.
-import { StreamLanguage, type StreamParser } from "@codemirror/language";
+// Rocq's syntax, roughly: comments, strings, vernacular keywords, tactics,
+// and the markup of coqdoc's comments (** ... *): titles, [code], _emphasis_,
+// lists, [[ code ]] and << verbatim >> blocks.
+import { StreamLanguage, type StreamParser, type StringStream, syntaxHighlighting } from "@codemirror/language";
+import { tagHighlighter, tags } from "@lezer/highlight";
 
 const vernac = new Set(
   ("Theorem Lemma Remark Fact Corollary Proposition Definition Fixpoint CoFixpoint Inductive CoInductive " +
@@ -20,11 +23,78 @@ const tactics = new Set(
   ),
 );
 
-type State = { comment: number };
+type State = {
+  comment: number;
+  doc: boolean;
+  lineStart: boolean;
+  heading: number;
+  code: number;
+  block: "" | "code" | "verbatim";
+};
+
+function docToken(stream: StringStream, state: State): string | null {
+  if (state.block) {
+    if (stream.match(state.block === "code" ? /^\s*\]\]/ : /^\s*>>/)) {
+      state.block = "";
+      return "meta";
+    }
+    stream.skipToEnd();
+    return "monospace";
+  }
+  if (state.lineStart && stream.eatSpace()) return null;
+  const lineStart = state.lineStart;
+  state.lineStart = false;
+  const heading = state.heading ? `heading${state.heading} ` : "";
+  if (stream.match("*)")) {
+    if (--state.comment > 0) return `${heading}docComment`;
+    Object.assign(state, { doc: false, heading: 0, code: 0 });
+    return "meta";
+  }
+  if (stream.match("(*")) {
+    state.comment++;
+    return `${heading}docComment`;
+  }
+  if (lineStart && state.code === 0) {
+    const stars = stream.match(/^\*{1,4}(?=\s)/) as RegExpMatchArray | null;
+    if (stars) {
+      state.heading = stars[0].length;
+      return "meta";
+    }
+    if (stream.match(/^-{4,}\s*$/)) return "contentSeparator";
+    if (stream.match(/^-(?=\s)/)) return "list";
+    if (stream.match(/^\[\[\s*$/)) {
+      state.block = "code";
+      return "meta";
+    }
+    if (stream.match(/^<<\s*$/)) {
+      state.block = "verbatim";
+      return "meta";
+    }
+  }
+  if (state.code > 0 || stream.peek() === "[") {
+    const c = stream.next();
+    if (c === "[") return state.code++ === 0 ? `${heading}meta` : `${heading}monospace`;
+    if (c === "]") return --state.code === 0 ? `${heading}meta` : `${heading}monospace`;
+    stream.backUp(1);
+    if (stream.eatSpace()) return `${heading}monospace`;
+    const w = stream.match(/^[A-Za-z_][A-Za-z0-9_']*/) as RegExpMatchArray | null;
+    if (w) return `${heading}monospace${vernac.has(w[0]) || keywords.has(w[0]) ? " keyword" : ""}`;
+    stream.next();
+    stream.eatWhile(/[^[\]A-Za-z_*(\s]/);
+    return `${heading}monospace`;
+  }
+  if (stream.peek() === "_" && /^$|[\s(]/.test(stream.string.charAt(stream.pos - 1)) && stream.match(/^_[^_\s](?:[^_]*[^_\s])?_(?![A-Za-z0-9_])/))
+    return `${heading}docComment emphasis`;
+  stream.next();
+  stream.eatWhile(/[^[*(_]/);
+  return `${heading}docComment`;
+}
 
 const parser: StreamParser<State> = {
-  startState: () => ({ comment: 0 }),
+  startState: () => ({ comment: 0, doc: false, lineStart: true, heading: 0, code: 0, block: "" }),
   token(stream, state) {
+    if (stream.sol()) Object.assign(state, { lineStart: true, heading: 0 });
+    if (state.doc) return docToken(stream, state);
     if (state.comment > 0) {
       while (!stream.eol()) {
         if (stream.match("(*")) state.comment++;
@@ -35,6 +105,10 @@ const parser: StreamParser<State> = {
       return "comment";
     }
     if (stream.eatSpace()) return null;
+    if (stream.match(/^\(\*\*(?=\s|$)/)) {
+      Object.assign(state, { comment: 1, doc: true, lineStart: true });
+      return "meta";
+    }
     if (stream.match("(*")) {
       state.comment = 1;
       return "comment";
@@ -54,4 +128,20 @@ const parser: StreamParser<State> = {
   },
 };
 
-export const rocq = StreamLanguage.define(parser);
+export const rocq = [
+  StreamLanguage.define(parser),
+  syntaxHighlighting(
+    tagHighlighter([
+      { tag: tags.docComment, class: "cm-doc" },
+      { tag: tags.heading1, class: "cm-doc-h1" },
+      { tag: tags.heading2, class: "cm-doc-h2" },
+      { tag: tags.heading3, class: "cm-doc-h3" },
+      { tag: tags.heading4, class: "cm-doc-h4" },
+      { tag: tags.monospace, class: "cm-doc-code" },
+      { tag: tags.emphasis, class: "cm-doc-em" },
+      { tag: tags.list, class: "cm-doc-list" },
+      { tag: tags.contentSeparator, class: "cm-doc-rule" },
+      { tag: tags.meta, class: "cm-doc-mark" },
+    ]),
+  ),
+];
