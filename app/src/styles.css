@@ -212,6 +212,8 @@ button.info:hover, button.info[aria-expanded="true"] { color: #3b6fd8; }
 
 /* Examples */
 .examples ul { list-style: none; padding: 0; margin: 0.5rem 0; }
+.examples h3 { font-size: 0.85rem; margin: 0.8rem 0.4rem 0.2rem; }
+.examples > p { margin: 0.2rem 0.4rem; }
 .examples li button { width: 100%; text-align: left; border: 0; background: none; padding: 0.35rem 0.4rem; border-radius: 4px; font-size: 0.85rem; color: inherit; }
 .examples li button:hover { background: #eef1f6; }
 .examples li button div { font-size: 0.8rem; color: #666; }

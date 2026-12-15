@@ -1,16 +1,54 @@
-// The examples of public/examples (index.json): files written in a folder
-// named after them (its modules ID.*), from the menu or a link
-// (?example=ID).
+// The examples of public/examples (index.json) and the tutorials of the
+// Rocq Platform docs: files written in a folder named after them (its
+// modules ID.*), from the menu or a link (?example=ID, those of
+// public/examples).
 import type { DiskFile } from "./disk";
+import { latestCommit } from "./library";
 import { listFiles, readFile, writeFile } from "./storage";
 
-export type Example = { id: string; title: string; description: string; files: string[] };
+export type Example = { id: string; title: string; description: string; files: string[]; base: string };
 
-const base = `${import.meta.env.BASE_URL}examples/`;
+const local = `${import.meta.env.BASE_URL}examples/`;
 
 export async function examples(): Promise<Example[]> {
-  const r = await fetch(`${base}index.json`);
-  return r.ok ? r.json() : [];
+  const r = await fetch(`${local}index.json`);
+  if (!r.ok) return [];
+  const list: Omit<Example, "base">[] = await r.json();
+  return list.map((e) => ({ ...e, base: `${local}${e.id}/` }));
+}
+
+export const platformDocs = { owner: "rocq-prover", repo: "platform-docs", folder: "src" };
+
+export async function platformDocsExamples(): Promise<{ commit: string; examples: Example[] }> {
+  const { owner, repo, folder } = platformDocs;
+  const commit = await latestCommit(owner, repo);
+  const at = `${owner}/${repo}@${commit}`;
+  const r = await fetch(`https://data.jsdelivr.com/v1/packages/gh/${at}?structure=flat`);
+  if (!r.ok) throw new Error(`${at}: HTTP ${r.status}`);
+  const { files }: { files: { name: string }[] } = await r.json();
+  const paths = files
+    .map((f) => f.name.replace(/^\//, ""))
+    .filter((p) => p.startsWith(`${folder}/`) && p.endsWith(".v"))
+    .sort();
+  const list = await Promise.all(
+    paths.map(async (path) => {
+      const base = `https://cdn.jsdelivr.net/gh/${at}/${path.slice(0, path.lastIndexOf("/") + 1)}`;
+      const file = path.slice(path.lastIndexOf("/") + 1);
+      const r = await fetch(base + file);
+      if (!r.ok) throw new Error(`${at}/${path}: HTTP ${r.status}`);
+      const parts = path.split("/");
+      const id = `${parts[parts.length - 2]}_${file.replace(/\.v$/, "")}`;
+      return { id, files: [file], base, ...heading(await r.text(), file) };
+    }),
+  );
+  return { commit, examples: list };
+}
+
+function heading(text: string, file: string) {
+  const title = /^\(\*\*\s*\*\s*(.+?)\s*$/m.exec(text)?.[1] ?? file;
+  const summary = /\*\*\*\s*Summary:?\s*\n([\s\S]*?)(?:\n\s*\n|\*\))/.exec(text)?.[1] ?? "";
+  const plain = summary.replace(/\[([^\]]*)\]/g, "$1").replace(/\s+/g, " ").trim();
+  return { title, description: /^.*?\.(?=\s+[A-Z]|$)/.exec(plain)?.[0] ?? plain };
 }
 
 // An example's files in DIR/ (ID/, or ID_2/... when ID/ has other texts in
@@ -18,7 +56,7 @@ export async function examples(): Promise<Example[]> {
 export async function exampleFiles(e: Example): Promise<DiskFile[]> {
   const texts = await Promise.all(
     e.files.map(async (f) => {
-      const r = await fetch(`${base}${e.id}/${f}`);
+      const r = await fetch(`${e.base}${f}`);
       if (!r.ok) throw new Error(`${e.id}/${f}: HTTP ${r.status}`);
       return [f, await r.text()] as const;
     }),

@@ -321,7 +321,7 @@ export function App() {
             />
           </div>
           <div className="sidebar" hidden={shown !== "examples"}>
-            <ExamplesPanel open={closing(openExample)} log={log} />
+            <ExamplesPanel visible={shown === "examples"} open={closing(openExample)} log={log} />
           </div>
           <div className="sidebar" hidden={shown !== "about"}>
             <AboutPanel packages={session.packages} build={build} />

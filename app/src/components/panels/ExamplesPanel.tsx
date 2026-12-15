@@ -1,26 +1,68 @@
-// The examples and tutorials (public/examples), copied into a folder of
-// the workspace
-import { useEffect, useState } from "react";
-import { type Example, examples } from "../../lib/examples";
+// The examples (public/examples) and the tutorials of the Rocq Platform
+// docs, copied into a folder of the workspace
+import { useEffect, useRef, useState } from "react";
+import { type Example, examples, platformDocs, platformDocsExamples } from "../../lib/examples";
 
-export function ExamplesPanel({ open, log }: { open: (e: Example) => void; log: (m: string) => void }) {
+function List({ list, open }: { list: Example[]; open: (e: Example) => void }) {
+  return (
+    <ul>
+      {list.map((e) => (
+        <li key={e.id}>
+          <button onClick={() => open(e)} title={e.files.join(", ")}>
+            <b>{e.title}</b>
+            <div>{e.description}</div>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type Docs = { commit: string; examples: Example[] } | { error: string };
+
+export function ExamplesPanel({
+  visible,
+  open,
+  log,
+}: {
+  visible: boolean;
+  open: (e: Example) => void;
+  log: (m: string) => void;
+}) {
   const [list, setList] = useState<Example[] | null>(null);
+  const [docs, setDocs] = useState<Docs | null>(null);
+  const asked = useRef(false);
   useEffect(() => {
     examples().then(setList, (e: Error) => (log(`examples: ${e.message}`), setList([])));
   }, [log]);
+  useEffect(() => {
+    if (!visible || asked.current) return;
+    asked.current = true;
+    platformDocsExamples().then(setDocs, (e: Error) => setDocs({ error: e.message }));
+  }, [visible]);
+  const repository = `https://github.com/${platformDocs.owner}/${platformDocs.repo}`;
   return (
     <div className="examples">
       {list === null && <p className="muted">Loading…</p>}
-      <ul>
-        {list?.map((e) => (
-          <li key={e.id}>
-            <button onClick={() => open(e)} title={e.files.join(", ")}>
-              <b>{e.title}</b>
-              <div>{e.description}</div>
-            </button>
-          </li>
-        ))}
-      </ul>
+      {list && <List list={list} open={open} />}
+      <h3>
+        <a href={repository} target="_blank" rel="noreferrer">
+          Rocq Platform docs
+        </a>
+      </h3>
+      {docs === null && <p className="muted">Loading…</p>}
+      {docs && "error" in docs && <p className="muted">{docs.error}</p>}
+      {docs && "commit" in docs && (
+        <>
+          <p className="muted">
+            At{" "}
+            <a href={`${repository}/commit/${docs.commit}`} target="_blank" rel="noreferrer">
+              <code>{docs.commit.slice(0, 8)}</code>
+            </a>
+          </p>
+          <List list={docs.examples} open={open} />
+        </>
+      )}
     </div>
   );
 }
