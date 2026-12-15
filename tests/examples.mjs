@@ -1,6 +1,7 @@
 // The examples (app/public/examples), each opened by its link
 // (?example=ID, a temporary session: not in the workspace) and checked
-// without problems, the Examples panel, and the page embedded (?embed): its
+// without problems, the Examples panel and a tutorial of the Rocq Platform
+// docs, and the page embedded (?embed): its
 // files not in the workspace either (headless Chromium, as tests/browser.mjs).
 //   node tests/examples.mjs [ID...]
 import { join } from "node:path";
@@ -48,10 +49,21 @@ await page.goto(url);
 await idle(page);
 await page.locator('nav.activity button[aria-label="Examples"]').click();
 await page.waitForSelector(".examples li");
-check((await page.locator(".examples li").count()) === list.length, "the panel lists the examples");
+check((await page.locator(".examples ul").first().locator("li").count()) === list.length, "the panel lists the examples");
 await page.locator(".examples li", { hasText: "Lists" }).click();
 await page.waitForTimeout(500);
 check((await page.locator("header .file").textContent()).startsWith("Lists"), "opened from the panel");
+
+// a tutorial of the Rocq Platform docs, at their last commit
+if (!(await page.locator(".examples").isVisible())) await page.locator('nav.activity button[aria-label="Examples"]').click();
+const docs = page.locator(".examples ul").nth(1).locator("li");
+await docs.first().waitFor({ timeout: 60000 });
+check((await docs.count()) > 10, `the panel lists the Rocq Platform docs (${await docs.count()})`);
+await docs.filter({ hasText: "Intro Patterns" }).click();
+await page.waitForSelector('.status:not([data-status="Idle"])', { timeout: 15000 }).catch(() => {});
+await idle(page);
+const tutorial = await page.locator("header .file").textContent();
+check(tutorial.endsWith("/tutorial_intro_patterns.v") && (await problems(page)).length === 0, `${tutorial} checked`);
 
 // embedded
 const keys = await page.evaluate(() => Object.keys(localStorage).length);
