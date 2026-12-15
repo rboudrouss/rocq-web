@@ -96,6 +96,10 @@ check((await page.locator('[data-testid="stopped"]').count()) === 0, "the error 
 await page.locator('header .nav button[data-move="start"]').click();
 await page.waitForTimeout(500);
 check((await checkedLines()) === 0 && (await goalsText()).includes("Nothing checked yet"), "back to the start");
+await page.locator('[data-testid="goals"]').click();
+await page.keyboard.press("Alt+ArrowDown");
+await page.waitForTimeout(1000);
+check((await checkedLines()) === 1, `Alt+Down, the focus out of the editor: ${await checkedLines()} line checked`);
 
 // checking as it changes (kept after a reload)
 await page.selectOption("header select", "all");
@@ -103,6 +107,7 @@ await page.reload();
 await start();
 check((await page.locator("header select").inputValue()) === "all", "checking as it changes after a reload");
 check((await page.locator("header .nav").count()) === 0, "no step buttons");
+await page.waitForSelector(".problems li", { timeout: 30000 });
 await page.locator(".cm-content").click();
 await page.keyboard.press("Control+Home");
 await page.keyboard.press("F8");
