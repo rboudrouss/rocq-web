@@ -94,7 +94,9 @@ interrupts. A worker that stopped is shown as such.
 
 **Interface.** An activity bar picks the panel on the left or closes it.
 Library downloads in progress are shown. The page follows the system's dark
-mode. Examples open from a panel or a link (`?example=Basics`). The page
+mode. Examples open from a panel or a link (`?example=Basics`). The panel
+also lists the tutorials of the Rocq Platform docs
+(rocq-prover/platform-docs) at their last commit, through jsDelivr. The page
 can be embedded in another with `?embed`, its files then kept in memory
 only, like its libraries and the files it opens, which are fetched again
 at each load (`?embed&lib=...`, `?embed&open=...`). Every link (`#share=`,
