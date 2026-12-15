@@ -64,6 +64,8 @@ await page.waitForSelector('.status:not([data-status="Idle"])', { timeout: 15000
 await idle(page);
 const tutorial = await page.locator("header .file").textContent();
 check(tutorial.endsWith("/tutorial_intro_patterns.v") && (await problems(page)).length === 0, `${tutorial} checked`);
+const rendered = async (c) => (await page.locator(`.cm-content .${c}`).count()) > 0;
+check((await rendered("cm-doc-h1")) && (await rendered("cm-doc-h3")), "its coqdoc comments rendered");
 
 // embedded
 const keys = await page.evaluate(() => Object.keys(localStorage).length);
