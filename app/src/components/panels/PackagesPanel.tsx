@@ -184,7 +184,7 @@ export function PackagesPanel({ packages, libs, insert, showFolder, shareLibrary
                 <b>{p.name}</b> <span className="muted">{p.version}</span>
                 <div className="synopsis">{p.synopsis}</div>
               </summary>
-              {p.homepage && (
+              {p.homepage && /^https?:\/\//.test(p.homepage) && (
                 <a href={p.homepage} target="_blank" rel="noreferrer">
                   {p.homepage}
                 </a>
