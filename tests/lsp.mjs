@@ -1,7 +1,8 @@
 // Drives the LSP worker under node (stdio), as an editor would:
 //   node tests/lsp.mjs WORKER.js FILE.v LINE:CHAR...
 // opens FILE.v, checks it to the end and prints its diagnostics, then the
-// goals at each LINE:CHAR (0-based), and exits.
+// goals at each LINE:CHAR (0-based), and exits. LSP_MODE=1: checked as it
+// changes (Continuous), not on request.
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -12,7 +13,7 @@ const uri = pathToFileURL(resolve(file)).href;
 const child = spawn(process.execPath, [worker], { stdio: ["pipe", "pipe", "inherit"] });
 
 const settings = {
-  proof: { mode: 0, delegation: "None", block: false },
+  proof: { mode: Number(process.env.LSP_MODE ?? 0), delegation: "None", block: false },
   goals: { ppmode: "String" },
   completion: { enable: true },
 };
