@@ -86,8 +86,9 @@ default, as in RocqIDE).
 cursor (`Search`, `About`, `Check`...) go through petanque and leave the
 document unchanged. Go to definition works in the user's files and in the
 libraries' sources, which open read only. The editor shows coqdoc's
-comments `(** ... *)` as text: titles, `[code]`, emphasis, lists and code
-blocks, their markup kept and editable.
+comments `(** ... *)` as text in blocks between the code: titles, `[code]`,
+emphasis, lists and code blocks. Their markup is hidden unless the cursor is
+in the comment, and they are not marked as checked.
 
 **Interrupts.** An edit interrupts the command being checked, reductions
 included. After `Eval compute`, Rocq is idle again about a second after the
