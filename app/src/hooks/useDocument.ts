@@ -82,13 +82,14 @@ export function useDocument({
     const to = checkedTo.current;
     if (step && to === 0) return setGoals(null);
     // (after the sentence the cursor is in)
-    const at = step ? positionAt(text, to) : positionAt(text, upTo(sentences(text), offsetAt(text, cursor.current)));
+    const pos = cursor.current;
+    const at = step ? positionAt(text, to) : positionAt(text, upTo(sentences(text), offsetAt(text, pos)));
     // (the answer for the point where it still is)
     const current = () =>
       v === version.current &&
       name === activeRef.current &&
       step === stepRef.current &&
-      (step ? to === checkedTo.current : at === cursor.current);
+      (step ? to === checkedTo.current : pos === cursor.current);
     // (before the sentence: at its start; asked first, Rocq's point ending
     // where the goals are)
     const s = sentenceAt(sentences(text), offsetAt(text, at) - 1);
