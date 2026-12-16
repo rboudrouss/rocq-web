@@ -12,6 +12,7 @@ import { oneDark } from "@codemirror/theme-one-dark";
 import { rocq } from "../../lib/rocq-syntax";
 import { ctrlLink } from "./link";
 import { type Theme, onTheme, theme } from "../../lib/theme";
+import { unicode } from "../../lib/unicode";
 
 // the system's dark mode, when the editor is created
 const colors = (t: Theme) => (t === "dark" ? oneDark : syntaxHighlighting(defaultHighlightStyle));
@@ -112,14 +113,18 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
   const callbacks = useRef(props);
   callbacks.current = props;
 
-  // vsrocq's completions: identifiers, and after a backslash unicode
-  // symbols (\to), with their edit
+  // vsrocq's completions (identifiers), and after a backslash unicode
+  // symbols (\to)
   const complete = async (ctx: CompletionContext): Promise<CompletionResult | null> => {
-    const word = ctx.matchBefore(/\\?[A-Za-z0-9_'.]*/);
+    const symbol = ctx.matchBefore(/\\[A-Za-z0-9_^<>=-]*/);
+    if (symbol)
+      return {
+        from: symbol.from,
+        options: Object.entries(unicode).map(([name, s]) => ({ label: `\\${name}`, detail: s, apply: s })),
+      };
+    const word = ctx.matchBefore(/[A-Za-z0-9_'.]*/);
     if (!word || (word.from === word.to && !ctx.explicit)) return null;
-    // unicode symbols are given at the position following the backslash
-    const at = ctx.state.doc.sliceString(word.from, word.from + 1) === "\\" ? word.from + 1 : ctx.pos;
-    const items = (await callbacks.current.complete?.(position(ctx.state.doc, at))) ?? [];
+    const items = (await callbacks.current.complete?.(position(ctx.state.doc, ctx.pos))) ?? [];
     if (items.length === 0) return null;
     return {
       from: word.from,
