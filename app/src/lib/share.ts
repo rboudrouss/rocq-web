@@ -49,7 +49,8 @@ export async function sharedFiles(): Promise<Shared | null> {
   try {
     let m = /^#share=([^:]+):(.+)$/.exec(location.hash);
     if (m) {
-      const name = decodeURIComponent(m[1]);
+      const sent = decodeURIComponent(m[1]);
+      const name = validName(sent) ? sent : "shared.v";
       return { active: name, files: [[name, await inflate(m[2])]] };
     }
     m = /^#files=(.+)$/.exec(location.hash);
