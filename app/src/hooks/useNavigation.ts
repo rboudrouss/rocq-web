@@ -14,6 +14,8 @@ import type { Workspace } from "./useWorkspace";
 // A file shown read only
 export type ReadOnlyFile = { uri: string; path: string; text: string; range: Range; note?: string };
 
+type Target = { file?: string; path?: string; uri?: string };
+
 const declaration = (name: string) =>
   new RegExp(
     `(^|\\s)((Program\\s+)?(Definition|Lemma|Theorem|Fact|Remark|Corollary|Proposition|Example|Fixpoint|CoFixpoint|Inductive|CoInductive|Variant|Record|Structure|Class|Instance|Let|Axiom|Parameter|Conjecture|Hypothesis|Variable|Ltac2?|Notation|Module)\\s+|\\|\\s*)${name.replace(/[.'\\]/g, "\\$&")}\\b`,
@@ -99,7 +101,7 @@ export function useNavigation({
   );
 
   const showLocation = useCallback(
-    async (target: { file?: string; path?: string; uri?: string }, range: Range | null, name?: string) => {
+    async (target: Target, range: Range | null, name?: string) => {
       if (target.file) {
         const r = find(ws.read(target.file), range, name);
         if (target.file === ws.current.current.active) goTo(r);
@@ -127,11 +129,12 @@ export function useNavigation({
     [assets, client, goTo, log, ws],
   );
 
-  const definition = useCallback(
-    async (p: Position) => {
+  // Where the definition of the name at [p] is
+  const findDefinition = useCallback(
+    async (p: Position): Promise<{ target: Target; range: Range | null; name?: string } | null> => {
       const c = client.current;
       const active = ws.current.current.active;
-      if (!ready.current || !c || !isRocq(active)) return;
+      if (!ready.current || !c || !isRocq(active)) return null;
       const uri = workerUri(active);
       const line = ws.read(active).split("\n")[p.line] ?? "";
       let a = p.character;
@@ -143,21 +146,33 @@ export function useNavigation({
       const r = await c.definition(uri, p).catch(() => null);
       const loc = Array.isArray(r) ? r[0] : r;
       const mine = loc && /^file:\/\/\/workspace\/(.+\.v)$/.exec(loc.uri);
-      if (mine) return showLocation({ file: mine[1] }, loc.range, short);
-      if (loc) return showLocation({ uri: loc.uri, path: loc.uri.replace(/^file:\/\/\//, "") }, loc.range, short);
+      if (mine) return { target: { file: mine[1] }, range: loc.range, name: short };
+      if (loc) return { target: { uri: loc.uri, path: loc.uri.replace(/^file:\/\/\//, "") }, range: loc.range, name: short };
       // coq-lsp finds neither the definitions of the workspace's files (no
       // .glob) nor those in a module (Nat.add_comm): Locate's full name
       // gives the file, the declaration is searched in it
-      if (!qualid) return;
+      if (!/^[A-Za-z_]/.test(qualid)) return null;
       const located = await c.run(uri, doc.version.current, p, `Locate ${qualid}.`).catch(() => null);
       const first = located?.feedback.map(([, m]) => m).join("\n") ?? "";
       const full = /^\s*(?:Constant|Inductive|Constructor|Ltac2?|Module(?: Type)?|Notation|Abbreviation)\s+([\w.']+)/m.exec(first)?.[1];
       const target = full && moduleFile(full);
-      if (!target) return log(`no definition found for ${qualid}`);
-      await showLocation(target, null, full!.split(".").pop());
+      return target ? { target, range: null, name: full.split(".").pop() } : null;
     },
-    [client, ready, ws, doc.version, showLocation, moduleFile, log],
+    [client, ready, ws, doc.version, moduleFile],
   );
+
+  const definition = useCallback(
+    async (p: Position) => {
+      const found = await findDefinition(p);
+      if (found) return showLocation(found.target, found.range, found.name);
+      const line = ws.read(ws.current.current.active).split("\n")[p.line] ?? "";
+      const word = /[\w.']*$/.exec(line.slice(0, p.character))![0] + /^[\w']*/.exec(line.slice(p.character))![0];
+      if (word) log(`no definition found for ${word}`);
+    },
+    [findDefinition, showLocation, ws, log],
+  );
+
+  const hasDefinition = useCallback(async (p: Position) => !!(await findDefinition(p)), [findDefinition]);
 
   // A file Rocq wrote in the workspace
   const viewProduced = useCallback(
@@ -176,5 +191,14 @@ export function useNavigation({
     [client, log],
   );
 
-  return { readOnly, closeReadOnly: () => setReadOnly(null), pendingGoTo, goTo, showLocation, definition, viewProduced };
+  return {
+    readOnly,
+    closeReadOnly: () => setReadOnly(null),
+    pendingGoTo,
+    goTo,
+    showLocation,
+    definition,
+    hasDefinition,
+    viewProduced,
+  };
 }

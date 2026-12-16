@@ -38,6 +38,7 @@ aside h2 { font-size: 0.8rem; text-transform: uppercase; color: #777; margin: 0.
 /* RocqIDE's colors: checked green, being checked blue */
 .editor .cm-checked { background: #d9f5d9; }
 .editor .cm-processing { background: #d6e9fb; }
+.editor .cm-link { cursor: pointer; text-decoration: underline; color: #1a5fb4; }
 /* coqdoc's comments (** ... *) */
 .editor :is(.cm-doc, .cm-doc-h1, .cm-doc-h2, .cm-doc-h3, .cm-doc-h4) { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-style: normal; text-decoration: none; color: #2b2f36; }
 .editor :is(.cm-doc-h1, .cm-doc-h2, .cm-doc-h3, .cm-doc-h4) { font-weight: 600; color: #1a3d6d; }
@@ -206,6 +207,7 @@ button.info:hover, button.info[aria-expanded="true"] { color: #3b6fd8; }
   header .update-badge { background: #1f3326; border-color: #3f7a4e; color: #a3dcb0; }
   .editor .cm-checked { background: #1d3b25; }
   .editor .cm-processing { background: #1e3350; }
+  .editor .cm-link { color: #8fbcf0; }
   .editor :is(.cm-doc, .cm-doc-h1, .cm-doc-h2, .cm-doc-h3, .cm-doc-h4) { color: #c8cdd5; }
   .editor :is(.cm-doc-h1, .cm-doc-h2, .cm-doc-h3, .cm-doc-h4), .editor .cm-doc-list { color: #8fbcf0; }
   .editor .cm-doc-code { background: #2c313a; }

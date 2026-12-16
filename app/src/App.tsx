@@ -347,6 +347,7 @@ export function App() {
               hover={doc.hover}
               complete={doc.complete}
               definition={nav.definition}
+              hasDefinition={nav.hasDefinition}
               keys={doc.keys}
               lineClick={mobile ? (p) => doc.move("cursor", p) : undefined}
               focusOnGoTo={!mobile}

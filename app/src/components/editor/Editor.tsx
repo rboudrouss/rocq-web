@@ -10,6 +10,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import type { CompletionItem, Diagnostic, Hover, Position, Range } from "../../lib/lsp";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { rocq } from "../../lib/rocq-syntax";
+import { ctrlLink } from "./link";
 
 // the system's dark mode, when the editor is created
 const dark = () => window.matchMedia?.("(prefers-color-scheme: dark)").matches;
@@ -41,6 +42,7 @@ type Props = {
   complete?: (p: Position) => Promise<CompletionItem[]>;
   // F12 or Ctrl+click
   definition?: (p: Position) => void;
+  hasDefinition?: (p: Position) => Promise<boolean>;
   // A click on a line's number, the end of the line given (the cursor put
   // there, without the focus)
   lineClick?: (p: Position) => void;
@@ -178,6 +180,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
               return true;
             },
           }),
+          ctrlLink(() => callbacks.current.hasDefinition),
           EditorState.readOnly.of(!!callbacks.current.readOnly),
           dark() ? oneDark : syntaxHighlighting(defaultHighlightStyle),
           callbacks.current.plain ? [] : rocq,
