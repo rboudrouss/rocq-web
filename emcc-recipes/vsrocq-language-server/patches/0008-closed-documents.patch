@@ -1,0 +1,34 @@
+A closed document stops being checked. workspace/didChangeWatchedFiles
+(rocq-web sends it when a project file changes) drops the closed
+documents, which read their project file again when they open.
+
+diff --git a/language-server/vsrocqtop/lspManager.ml b/language-server/vsrocqtop/lspManager.ml
+index ea3ec09a..250e16b9 100644
+--- a/language-server/vsrocqtop/lspManager.ml
++++ b/language-server/vsrocqtop/lspManager.ml
+@@ -450,10 +450,16 @@ let textDocumentDidClose params =
+   let path = DocumentUri.to_path textDocument.uri in
+   with_document_or ~default:() "textDocumentDidClose" textDocument.uri (fun { st } ->
+     let st = cancel_deferred_requests (fun _ -> true) st in
++    Dm.DocumentManager.interrupt_execution st;
+     replace_state path st false);
+   consider_purge_invisible_tabs ();
+   [] (* TODO handle properly *)
+ 
++let forget_closed_documents () =
++  Hashtbl.filter_map_inplace (fun _ ({ st; visible } as v) ->
++    if visible || Dm.DocumentManager.has_deferred_requests st then Some v else None) states;
++  []
++
+ let textDocumentHover params =
+   let Lsp.Types.HoverParams.{ textDocument; position } = params in
+   let@ { st } = with_document_request "textDocumentHover" textDocument.uri in
+@@ -820,6 +826,8 @@ let dispatch_std_notification =
+     textDocumentDidClose params
+   | ChangeConfiguration params -> log_notification "workspace/didChangeConfiguration";
+     workspaceDidChangeConfiguration params
++  | DidChangeWatchedFiles _ -> log_notification "workspace/didChangeWatchedFiles";
++    forget_closed_documents ()
+   | CancelRequest id ->
+     cancel_deferred_request id;
+     []

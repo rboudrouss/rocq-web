@@ -6,7 +6,7 @@ output goes only to the file, its warnings stay in the diagnostics too, and
 its errors only go there, as coqc prints them after the command.
 
 diff --git a/language-server/dm/documentManager.ml b/language-server/dm/documentManager.ml
-index 08b56e24..cbbda798 100644
+index b2d52e21..44f8d583 100644
 --- a/language-server/dm/documentManager.ml
 +++ b/language-server/dm/documentManager.ml
 @@ -332,8 +332,10 @@ let local_feedback feedback_queue : event Sel.Event.t =

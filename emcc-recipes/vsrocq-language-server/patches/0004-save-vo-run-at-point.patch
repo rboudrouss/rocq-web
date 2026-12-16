@@ -1,8 +1,7 @@
 Requests of rocq-web: rocqWeb/saveVo writes the .vo of a document checked
 without errors (its dependencies are compiled in the browser), and
 rocqWeb/runAtPoint runs a query (Search, Compute...) in the state at a
-point. A closed document is dropped, so that reopened it reads its project
-file again.
+point.
 
 diff --git a/language-server/dm/documentManager.ml b/language-server/dm/documentManager.ml
 index 4e6c4189..b2d52e21 100644
@@ -175,22 +174,10 @@ index 22c06d35..1f5ca815 100644
        | About _ -> yojson_of_pp resp
        | Check _ -> yojson_of_pp resp
 diff --git a/language-server/vsrocqtop/lspManager.ml b/language-server/vsrocqtop/lspManager.ml
-index 9821274c..e30eae42 100644
+index 9821274c..ea3ec09a 100644
 --- a/language-server/vsrocqtop/lspManager.ml
 +++ b/language-server/vsrocqtop/lspManager.ml
-@@ -449,8 +449,9 @@ let textDocumentDidClose params =
-   let Lsp.Types.DidCloseTextDocumentParams.{ textDocument } = params in
-   let path = DocumentUri.to_path textDocument.uri in
-   with_document_or ~default:() "textDocumentDidClose" textDocument.uri (fun { st } ->
--    let st = cancel_deferred_requests (fun _ -> true) st in
--    replace_state path st false);
-+    ignore (cancel_deferred_requests (fun _ -> true) st);
-+    Dm.DocumentManager.interrupt_execution st;
-+    Hashtbl.remove states path);
-   consider_purge_invisible_tabs ();
-   [] (* TODO handle properly *)
- 
-@@ -587,6 +588,19 @@ let rocqtopInterpretToEnd params =
+@@ -587,6 +587,19 @@ let rocqtopInterpretToEnd params =
    let events = Dm.DocumentManager.interpret_to_end () in
    inject_dm_events (uri,events)
  
@@ -210,7 +197,7 @@ index 9821274c..e30eae42 100644
  let rocqtopLocate params =
    let Request.Client.LocateParams.{ textDocument = { uri }; position; pattern } = params in
    let@ { st } = with_document_request "locate" uri in
-@@ -691,6 +705,8 @@ let dispatch_std_request : type a. a Lsp.Client_request.t -> (a, error) result *
+@@ -691,6 +704,8 @@ let dispatch_std_request : type a. a Lsp.Client_request.t -> (a, error) result *
  
  let dispatch_request : type a. a Request.Client.t -> (a,error) result * events = function
    | Std req -> dispatch_std_request req
