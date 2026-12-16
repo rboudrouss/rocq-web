@@ -1,4 +1,4 @@
-# rocq-web: Rocq 9.2 and coq-lsp compiled to WebAssembly with ocaml-emcc
+# rocq-web: Rocq 9.2 and vsrocq's language server compiled to WebAssembly with ocaml-emcc
 # (https://github.com/rboudrouss/ocaml-emcc), and the web app that runs them.
 #
 #   make             both builds and the static site
@@ -72,6 +72,10 @@ JOBS ?= $(shell echo $$(( ($$(nproc) + 1) / 2 )))
 # Both builds compile the same 64-bit code, with 63-bit OCaml integers and
 # the same .vo files. They differ in how that code runs.
 #
+# Both have threads (--threads): vsrocq checks in a thread of its own,
+# while its main thread reads the LSP messages, and the JavaScript thread
+# of the worker stays free for the messages and the files.
+#
 # full uses a wasm64 memory, and JSPI for OCaml's effects and deep stacks.
 #
 # compat has its memory lowered to 32 bits by binaryen (emscripten's
@@ -82,18 +86,20 @@ JOBS ?= $(shell echo $$(( ($$(nproc) + 1) / 2 )))
 # 177147 calls deep. The stack is checked, so an overflow aborts instead of
 # overwriting the static data below it, at no measurable cost.
 TARGET := --target wasm64
+THREADS := --threads
 ifeq ($(BUILD),full)
-LINK := --jspi $(if $(STACK),--stack-size $(STACK))
+LINK := $(THREADS) --jspi $(if $(STACK),--stack-size $(STACK))
 else ifeq ($(BUILD),compat)
 PLUGIN := $(if $(NO_TAIL_CALLS),--no-tail-calls)
-LINK := --cps-stack $(PLUGIN) --stack-size $(or $(STACK),64MB) --emcc-flag -sSTACK_OVERFLOW_CHECK=2
+LINK := $(THREADS) --cps-stack $(PLUGIN) --stack-size $(or $(STACK),64MB) --emcc-flag -sSTACK_OVERFLOW_CHECK=2
 export EMCC_CFLAGS += -sMEMORY64=2
 else
 $(error BUILD: full or compat)
 endif
 
-# coq-lsp for Rocq 9.2 is not in opam. Its recipe, emcc-recipes/coq-lsp/,
-# names its sources and the patches rocq-web needs (see each patch).
+# vsrocq's language server is built from its recipe,
+# emcc-recipes/vsrocq-language-server/, which names its sources and the
+# patches rocq-web needs (see each patch).
 # ocaml-emcc builds its OCaml libraries for the target from them, before
 # the programs, into the sysroot's findlib directory, where the toolchain
 # finds them before the switch's packages.
@@ -120,7 +126,7 @@ build:
 $(OUT)/rocq_web.js: FORCE
 	$(OCAML_EMCC) $(TARGET) build $@ --exe worker/rocq_web $(LINK) --node-fs
 
-# coq-lsp's server under node. The tests use it, and it is the main program
+# vsrocq's server under node. The tests use it, and it is the main program
 # the plugins are linked against (--main below).
 $(OUT)/lsp_worker.js: FORCE
 	$(OCAML_EMCC) $(TARGET) build $@ --exe worker/lsp_worker $(LINK) --node-fs \
@@ -135,13 +141,11 @@ $(OUT)/web/lsp_worker.js: FORCE
 
 ### The plugins, side modules named after their findlib package, in
 ### $(OUT)/plugins/. They are the plugins the switch's libraries declare
-### (Declare ML Module), coq-lsp's serlib plugins, and the packages these
-### need that the worker does not link (elpi for rocq-elpi...). A serlib
-### plugin (coq-lsp.serlib.PLUGIN) is coq-lsp's serialization of a plugin's
-### syntax. It is loaded instead of the plugin, and requires it.
+### (Declare ML Module), and the packages these need that the worker does
+### not link (elpi for rocq-elpi...).
 
-# The packages are those of the target's toolchain (OCAMLFIND), whose
-# coq-lsp is the recipe's. The plugins run in a separate make, which lists
+# The packages are those of the target's toolchain (OCAMLFIND). The
+# plugins run in a separate make, which lists
 # them once the programs are built.
 plugins:
 	$(MAKE) -j$(JOBS) side-modules
@@ -149,13 +153,12 @@ plugins:
 ifeq ($(MAKECMDGOALS),side-modules)
 COQLIB := $(OPAM_SWITCH_PREFIX)/lib/coq
 DECLARED := $(shell grep -rhoE 'Declare ML Module "[^"]+"' $(COQLIB) | sed 's/.*"\(.*\)"/\1/')
-SERLIB := $(shell $(OCAMLFIND) list 2>/dev/null | awk '$$1 ~ /^coq-lsp\.serlib\./ { print $$1 }')
 # The plugins and the packages they need, dependencies first
-NEEDED := $(shell $(OCAMLFIND) query -r -format '%p' $(sort $(DECLARED) $(SERLIB)) | awk '!seen[$$0]++')
+NEEDED := $(shell $(OCAMLFIND) query -r -format '%p' $(sort $(DECLARED)) | awk '!seen[$$0]++')
 # The packages linked into the worker, the libraries of lsp_worker
 # (worker/dune) and their dependencies
 libraries = sed -n '/(name lsp_worker)/,/^$$/p' worker/dune | sed -n '/(libraries/,$$p' | tr -d '()'
-WORKER_LIBS := $(filter-out libraries rocq_web_plugins lsp_io,$(shell $(libraries)))
+WORKER_LIBS := $(filter-out libraries rocq_web_plugins,$(shell $(libraries)))
 LINKED := $(shell $(OCAMLFIND) query -r -format '%p' $(WORKER_LIBS) findlib ocaml-emcc.dynlink)
 # The others that have OCaml code, meaning a bytecode archive (fake.cma
 # means none)

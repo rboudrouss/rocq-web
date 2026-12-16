@@ -1,0 +1,218 @@
+Requests of rocq-web: rocqWeb/saveVo writes the .vo of a document checked
+without errors (its dependencies are compiled in the browser), and
+rocqWeb/runAtPoint runs a query (Search, Compute...) in the state at a
+point. A closed document is dropped, so that reopened it reads its project
+file again.
+
+diff --git a/language-server/dm/documentManager.ml b/language-server/dm/documentManager.ml
+index 4e6c4189..08b56e24 100644
+--- a/language-server/dm/documentManager.ml
++++ b/language-server/dm/documentManager.ml
+@@ -460,6 +460,29 @@ let search st ~id pos s =
+   let vs = rocq_state_for st pos in
+   QueryManager.search ~doc_id:(Document.id st.document) ~printing:st.printing ~vs ~id s
+ 
++let run st pos ~command =
++  let vs = rocq_state_for st pos in
++  QueryManager.run ~doc_id:(Document.id st.document) ~printing:st.printing ~vs ~command
++
++(* Writes the .vo of the document, once checked without errors *)
++let save_vo st =
++  let is_error d = d.Diagnostic.severity = Some DiagnosticSeverity.Error in
++  if List.exists is_error (all_diagnostics st) then Error (Pp.str "The file has errors.")
++  else
++    let vs = match Document.get_last_sentence st.document with
++      | None -> Some st.init_vs
++      | Some s -> Utilities.get_vernac_state s.Document.checked
++    in
++    match vs with
++    | None -> Error (Pp.str "The file is not checked to its end.")
++    | Some vs ->
++      let out = Filename.remove_extension (DocumentUri.to_path st.uri) ^ ".vo" in
++      ProverThread.run ~doc_id:(Document.id st.document) ~name:"save_vo" (fun () ->
++        Vernacstate.unfreeze_full_state vs;
++        if Option.has_some vs.Vernacstate.interp.lemmas then
++          CErrors.user_err Pp.(str "There are pending proofs.");
++        Library.save_library_to Library.ProofsTodoNone ~output_native_objects:false (Lib.library_dp ()) out)
++
+ let locate st pos ~pattern =
+   let vs = rocq_state_for st pos in
+   QueryManager.locate ~doc_id:(Document.id st.document) ~printing:st.printing ~vs ~pattern
+diff --git a/language-server/dm/documentManager.mli b/language-server/dm/documentManager.mli
+index 625cbaf5..78c5d320 100644
+--- a/language-server/dm/documentManager.mli
++++ b/language-server/dm/documentManager.mli
+@@ -168,6 +168,10 @@ val definition_supported : bool
+ 
+ val check : state -> Position.t -> pattern:string -> (pp,error) Result.t
+ 
++val run : state -> Position.t -> command:string -> ((DiagnosticSeverity.t * pp) list, error) Result.t
++
++val save_vo : state -> (unit, Pp.t) Result.t
++
+ val locate : state -> Position.t -> pattern:string -> (pp, error) Result.t
+ 
+ val print : state -> Position.t -> pattern:string -> (pp, error) Result.t
+diff --git a/language-server/dm/queryManager.ml b/language-server/dm/queryManager.ml
+index 3064be11..54601c93 100644
+--- a/language-server/dm/queryManager.ml
++++ b/language-server/dm/queryManager.ml
+@@ -288,6 +288,24 @@ let print ~printing ~vs ~pattern =
+     Ok (pp_of_rocqpp @@ Pp.prlist_with_sep Pp.fnl (fun x -> x) (List.rev !output))
+   | _ -> CErrors.user_err Pp.(str "Not a query: " ++ str command)
+ 
++(* Runs [command], a query (Search, Compute...), in [vs]: what it prints *)
++let run ~printing ~vs ~command =
++  let ast = parse_entry vs (Pvernac.main_entry (Some (Synterp.get_default_proof_mode ()))) (String.trim command) in
++  match ast with
++  | Some ast when Vernac_classifier.classify_vernac ast = Vernacextend.VtQuery ->
++    let entry = Document.get_entry ast in
++    Vernacstate.unfreeze_full_state vs;
++    Protocol.PrintingOptions.apply printing;
++    let st = Vernacstate.freeze_full_state () in
++    let output = ref [] in
++    let feeder = Log.feedback_add_feeder_on_Message (fun _route _span doc lvl _loc _qf msg ->
++      if doc = query_doc_id && lvl <> Feedback.Debug then output := (lvl, msg) :: !output) in
++    Feedback.set_id_for_feedback query_doc_id Stateid.dummy;
++    Fun.protect ~finally:(fun () -> Feedback.del_feeder feeder) (fun () ->
++      ignore (Vernacinterp.interp_entry ~st entry));
++    List.rev_map (fun (lvl, msg) -> DiagnosticSeverity.of_feedback_level lvl, pp_of_rocqpp msg) !output
++  | _ -> CErrors.user_err Pp.(str "Not a query: " ++ str command)
++
+ let get_completions ~vs =
+   let settings = ExecutionManager.get_options () in
+   CompletionSuggester.get_completions settings.completion_options vs
+@@ -340,6 +358,13 @@ let print ~doc_id ~printing ~vs ~pattern =
+   ProverThread.try_run ~doc_id ~name:"print" ~timeout (fun () -> print ~printing ~vs ~pattern) |>
+   to_types_error
+ 
++let run ~doc_id ~printing ~vs ~command =
++  ProverThread.try_run ~doc_id ~name:"run" ~timeout:60. (fun () -> run ~printing ~vs ~command) |>
++  function
++  | Terminated x -> Ok x
++  | Interrupted -> Error ({message = "Interrupted"; code=None})
++  | Aborted message -> Error ({message = Pp.string_of_ppcmds message; code=None})
++
+ let hover ~printing document pos =
+   ProverThread.try_run ~doc_id:(Document.id document) ~name:"hover" ~timeout
+     (fun () -> hover ~printing document pos) |>
+diff --git a/language-server/dm/queryManager.mli b/language-server/dm/queryManager.mli
+index 9d9e3d82..1a6ba4ea 100644
+--- a/language-server/dm/queryManager.mli
++++ b/language-server/dm/queryManager.mli
+@@ -26,6 +26,13 @@ val locate :
+   pattern:string ->
+   (Protocol.Printing.pp, Types.error) result
+ 
++val run :
++  doc_id:int ->
++  printing:Protocol.PrintingOptions.t ->
++  vs:Vernacstate.t ->
++  command:string ->
++  ((Lsp.Types.DiagnosticSeverity.t * Protocol.Printing.pp) list, Types.error) result
++
+ val print :
+   doc_id:int ->
+   printing:Protocol.PrintingOptions.t ->
+diff --git a/language-server/protocol/extProtocol.ml b/language-server/protocol/extProtocol.ml
+index 22c06d35..1f5ca815 100644
+--- a/language-server/protocol/extProtocol.ml
++++ b/language-server/protocol/extProtocol.ml
+@@ -314,8 +314,30 @@ module Request = struct
+ 
+   end
+ 
++  module SaveVoParams = struct
++    type t = {
++      textDocument : TextDocumentIdentifier.t;
++    } [@@deriving yojson]
++  end
++
++  module RunAtPointParams = struct
++    type t = {
++      textDocument : VersionedTextDocumentIdentifier.t;
++      position : Position.t;
++      command : string;
++    } [@@deriving yojson]
++  end
++
++  module RunAtPointResult = struct
++    type t = {
++      messages : (DiagnosticSeverity.t * pp) list;
++    } [@@deriving yojson]
++  end
++
+   type 'a t =
+   | Std : 'a Lsp.Client_request.t -> 'a t
++  | SaveVo : SaveVoParams.t -> unit t
++  | RunAtPoint : RunAtPointParams.t -> RunAtPointResult.t t
+   | Reset : ResetParams.t -> unit t
+   | About : AboutParams.t -> pp t
+   | Check : CheckParams.t -> pp t
+@@ -333,6 +355,12 @@ module Request = struct
+   let t_of_jsonrpc (Jsonrpc.Request.{ method_; params } as req) =
+     let open Lsp.Import.Result.O in
+     match method_ with
++    | "rocqWeb/saveVo" ->
++      let+ params = Lsp.Import.Json.message_params params SaveVoParams.t_of_yojson in
++      Pack (SaveVo params)
++    | "rocqWeb/runAtPoint" ->
++      let+ params = Lsp.Import.Json.message_params params RunAtPointParams.t_of_yojson in
++      Pack (RunAtPoint params)
+     | "prover/resetRocq" ->
+       let+ params = Lsp.Import.Json.message_params params ResetParams.t_of_yojson in
+       Pack (Reset params)
+@@ -373,6 +401,8 @@ module Request = struct
+   let yojson_of_result : type a. a t -> a -> Yojson.Safe.t =
+     fun req resp ->
+       match req with
++      | SaveVo _ -> yojson_of_unit resp
++      | RunAtPoint _ -> RunAtPointResult.(yojson_of_t resp)
+       | Reset _ -> yojson_of_unit resp
+       | About _ -> yojson_of_pp resp
+       | Check _ -> yojson_of_pp resp
+diff --git a/language-server/vsrocqtop/lspManager.ml b/language-server/vsrocqtop/lspManager.ml
+index 9821274c..e30eae42 100644
+--- a/language-server/vsrocqtop/lspManager.ml
++++ b/language-server/vsrocqtop/lspManager.ml
+@@ -449,8 +449,9 @@ let textDocumentDidClose params =
+   let Lsp.Types.DidCloseTextDocumentParams.{ textDocument } = params in
+   let path = DocumentUri.to_path textDocument.uri in
+   with_document_or ~default:() "textDocumentDidClose" textDocument.uri (fun { st } ->
+-    let st = cancel_deferred_requests (fun _ -> true) st in
+-    replace_state path st false);
++    ignore (cancel_deferred_requests (fun _ -> true) st);
++    Dm.DocumentManager.interrupt_execution st;
++    Hashtbl.remove states path);
+   consider_purge_invisible_tabs ();
+   [] (* TODO handle properly *)
+ 
+@@ -587,6 +588,19 @@ let rocqtopInterpretToEnd params =
+   let events = Dm.DocumentManager.interpret_to_end () in
+   inject_dm_events (uri,events)
+ 
++let rocqWebSaveVo params =
++  let Request.Client.SaveVoParams.{ textDocument = { uri } } = params in
++  let@ { st } = with_document_request "saveVo" uri in
++  match Dm.DocumentManager.save_vo st with
++  | Ok () -> Ok (), []
++  | Error pp -> Error { message = Pp.string_of_ppcmds pp; code = None }, []
++
++let rocqWebRunAtPoint params =
++  let Request.Client.RunAtPointParams.{ textDocument = { uri }; position; command } = params in
++  let@ { st } = with_document_request "runAtPoint" uri in
++  Result.map (fun messages -> Request.Client.RunAtPointResult.{ messages })
++    (Dm.DocumentManager.run st position ~command), []
++
+ let rocqtopLocate params =
+   let Request.Client.LocateParams.{ textDocument = { uri }; position; pattern } = params in
+   let@ { st } = with_document_request "locate" uri in
+@@ -691,6 +705,8 @@ let dispatch_std_request : type a. a Lsp.Client_request.t -> (a, error) result *
+ 
+ let dispatch_request : type a. a Request.Client.t -> (a,error) result * events = function
+   | Std req -> dispatch_std_request req
++  | SaveVo params -> rocqWebSaveVo params
++  | RunAtPoint params -> rocqWebRunAtPoint params
+   | Reset params -> rocqtopResetRocq params
+   | About params -> rocqtopAbout params
+   | Check params -> rocqtopCheck params

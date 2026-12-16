@@ -13,14 +13,14 @@
 //   shared memory, where the read waits for its file (Atomics.wait). Else
 //   (no cross-origin isolation, hence no SharedArrayBuffer), one by one, a
 //   synchronous request each, which a Web Worker may make.
-// - /workspace is the directory of the user's files (coq-lsp's workspace),
-//   the library Workspace (its _RocqProject), where coq/saveVo writes their
-//   .vo files, the current directory; the page writes and reads files there
+// - /workspace is the directory of the user's files, the library
+//   Workspace (its _RocqProject), where their .vo files are written, the
+//   current directory; the page writes and reads files there
 //   (globalThis.rocqWebFs).
 //
 // The assets are at Module.rocqWebAssets (a URL ending in /), by default
 // the directory of the worker's script.
-if (!(typeof process == "object" && process.versions && process.versions.node)) {
+if (!ENVIRONMENT_IS_PTHREAD && !(typeof process == "object" && process.versions && process.versions.node)) {
   (function () {
     var base = Module["rocqWebAssets"] || new URL("./", self.location.href).href;
     var get = function (url, as) {

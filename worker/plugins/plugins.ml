@@ -25,5 +25,3 @@ let install ~dir =
       add_dir = (fun _ -> ());
       ml_loop = (fun ?init_file:_ () -> ()) }
 
-
-external interrupted : unit -> bool = "rocq_web_interrupted"

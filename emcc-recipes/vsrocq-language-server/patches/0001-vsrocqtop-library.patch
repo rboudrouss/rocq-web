@@ -1,0 +1,30 @@
+vsrocqtop's modules but its main as a library
+(vsrocq-language-server.vsrocqtop), for the LSP worker of rocq-web.
+
+diff --git a/language-server/vsrocqtop/dune.in b/language-server/vsrocqtop/dune.in
+index 8299826a..8af7ee7b 100644
+--- a/language-server/vsrocqtop/dune.in
++++ b/language-server/vsrocqtop/dune.in
+@@ -1,11 +1,21 @@
++(library
++ (name vsrocqtop_lib)
++ (public_name vsrocq-language-server.vsrocqtop)
++ (modules args lspManager)
++ (wrapped false)
++ (preprocess (pps ppx_optcomp -- -cookie "ppx_optcomp.env=env ~rocq:(Defined \"@@ROCQVERSION@@\")"))
++ (preprocessor_deps vsrocq_config.mlh)
++ (libraries @@ROCQ_RUNTIME@@.sysinit @@ROCQ_RUNTIME@@.tactics sel yojson dm lsp))
++
+ (executable
+  (name vsrocqtop)
+  (public_name vsrocqtop)
++ (modules vsrocqtop)
+  (flags :standard -linkall)
+  (package vsrocq-language-server)
+  (preprocess (pps ppx_optcomp -- -cookie "ppx_optcomp.env=env ~rocq:(Defined \"@@ROCQVERSION@@\")"))
+  (preprocessor_deps vsrocq_config.mlh)
+- (libraries @@ROCQ_RUNTIME@@.sysinit @@ROCQ_RUNTIME@@.tactics sel yojson dm lsp))
++ (libraries @@ROCQ_RUNTIME@@.sysinit @@ROCQ_RUNTIME@@.tactics sel yojson dm lsp vsrocqtop_lib))
+ 
+ (rule
+   (target vsrocq_config.mlh)
