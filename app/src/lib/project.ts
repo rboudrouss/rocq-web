@@ -165,6 +165,7 @@ export class Project {
     const kept = this.keep ? await getVo(key) : null;
     if (kept) {
       await this.client.writeFile(vo, kept);
+      this.client.filesChanged();
       this.log(`${name} not compiled again, its .vo kept`);
       return this.done(name, text, read, key, kept);
     }
@@ -183,6 +184,7 @@ export class Project {
       throw new Error(`${name} does not compile (${line ? `an error at line ${line}` : m})`);
     } finally {
       this.client.close(uri);
+      this.client.filesChanged();
     }
     this.log(`compiled ${name} in ${Math.round(performance.now() - t0)} ms`);
     const data = await this.client.readFile(vo);

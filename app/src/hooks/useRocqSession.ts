@@ -99,6 +99,7 @@ export function useRocqSession({ build, ws, log }: { build: string; ws: Workspac
       if (changed.length === 0 && removed.length === 0) return;
       await writeGenerated(c, changed);
       registered.current = want;
+      c.filesChanged();
       project.current?.forget();
       log(`workspaces read again: ${[...changed, ...removed].map((d) => d || "(root)").join(", ")}`);
       events.current.workspacesChanged?.();
@@ -147,6 +148,7 @@ export function useRocqSession({ build, ws, log }: { build: string; ws: Workspac
         progress: (u, rs) => events.current.progress?.(u, rs),
         log,
       },
+      build === "compat" ? 1 : 4,
     );
     client.current = c;
     ready.current = false;

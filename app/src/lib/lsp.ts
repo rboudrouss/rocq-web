@@ -94,10 +94,12 @@ function goalsResult(v: ProofView): GoalsResult {
 
 // vsrocq's settings (its protocol/settings.ml): the document checked step
 // by step (Manual) or all of it as it changes (Continuous)
-const settings = (checkOnRequest: boolean) => ({
+const settings = (checkOnRequest: boolean, memoryGb: number) => ({
   proof: { mode: checkOnRequest ? 0 : 1, delegation: "None", block: false, pointInterpretationMode: 0 },
   goals: { ppmode: "Pp" },
   completion: { enable: true },
+  // (above it, closed documents are dropped)
+  memory: { limit: memoryGb },
 });
 
 type Waiting = { uri: string; position: Position; ok: (v: ProofView) => void; fail: (e: Error) => void };
@@ -135,7 +137,11 @@ export class LspClient {
   private viewQueue: Promise<unknown> = Promise.resolve();
   private busy = new Set<string>();
 
-  constructor(workerUrl: string, handlers: Handlers) {
+  constructor(
+    workerUrl: string,
+    handlers: Handlers,
+    private memoryGb: number,
+  ) {
     this.handlers = handlers;
     let gotVersion = (_: string) => {};
     this.version = new Promise((ok) => (gotVersion = ok));
@@ -162,7 +168,7 @@ export class LspClient {
     if (msg.id !== undefined && msg.method) {
       // (its id is OCaml's max_int, which a JavaScript number rounds)
       const id = /"id"\s*:\s*("[^"]*"|-?\d+)/.exec(raw)?.[1] ?? "null";
-      const result = msg.method === "workspace/configuration" ? [settings(this.checkOnRequest)] : null;
+      const result = msg.method === "workspace/configuration" ? [settings(this.checkOnRequest, this.memoryGb)] : null;
       this.post(`{"jsonrpc":"2.0","id":${id},"result":${JSON.stringify(result)}}`);
       return;
     }
@@ -261,14 +267,14 @@ export class LspClient {
       processId: null,
       rootUri: "file:///workspace",
       capabilities: {},
-      initializationOptions: settings(checkOnRequest),
+      initializationOptions: settings(checkOnRequest, this.memoryGb),
     });
     this.notify("initialized", {});
   }
 
   configure(checkOnRequest: boolean) {
     this.checkOnRequest = checkOnRequest;
-    this.notify("workspace/didChangeConfiguration", { settings: settings(checkOnRequest) });
+    this.notify("workspace/didChangeConfiguration", { settings: settings(checkOnRequest, this.memoryGb) });
   }
 
   open(uri: string, text: string, version: number) {
@@ -286,6 +292,12 @@ export class LspClient {
     const [start, end, inserted] = changed(d.text, text);
     const range = { start: positionAt(d.text, start), end: positionAt(d.text, end) };
     this.notify("textDocument/didChange", { textDocument: { uri, version }, contentChanges: [{ range, text: inserted }] });
+  }
+
+  // Files Rocq reads changed (a project file, a .vo): the closed documents
+  // are checked again when they open
+  filesChanged() {
+    this.notify("workspace/didChangeWatchedFiles", { changes: [] });
   }
 
   close(uri: string) {

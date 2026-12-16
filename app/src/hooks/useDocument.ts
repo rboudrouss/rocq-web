@@ -246,6 +246,7 @@ export function useDocument({
         const name = activeRef.current;
         if (!c || !isRocq(name)) return;
         c.close(workerUri(name));
+        c.filesChanged();
         open(name);
       },
     };
