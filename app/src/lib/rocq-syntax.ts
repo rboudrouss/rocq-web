@@ -3,6 +3,7 @@
 // lists, [[ code ]] and << verbatim >> blocks.
 import { StreamLanguage, type StreamParser, type StringStream, syntaxHighlighting } from "@codemirror/language";
 import { tagHighlighter, tags } from "@lezer/highlight";
+import { coqdoc } from "./coqdoc";
 
 const vernac = new Set(
   ("Theorem Lemma Remark Fact Corollary Proposition Definition Fixpoint CoFixpoint Inductive CoInductive " +
@@ -144,4 +145,5 @@ export const rocq = [
       { tag: tags.meta, class: "cm-doc-mark" },
     ]),
   ),
+  coqdoc,
 ];

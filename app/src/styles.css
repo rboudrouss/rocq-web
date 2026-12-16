@@ -48,6 +48,13 @@ aside h2 { font-size: 0.8rem; text-transform: uppercase; color: #777; margin: 0.
 .editor .cm-doc-em { font-style: italic; }
 .editor :is(.cm-doc-mark, .cm-doc-rule) { color: #a0a6ae; font-weight: normal; font-style: normal; text-decoration: none; }
 .editor .cm-doc-list { color: #1a3d6d; font-weight: 600; }
+.editor .cm-doc-block { background: #f7f5ef; border-left: 3px solid #ddd5c0; }
+.editor .cm-doc-first { padding-top: 0.4em; }
+.editor .cm-doc-last { padding-bottom: 0.4em; }
+.editor .cm-doc-block :is(.cm-checked, .cm-processing) { background: none; }
+.editor .cm-doc-pre { background-image: linear-gradient(#eceef1, #eceef1); }
+.editor .cm-doc-pre .cm-doc-code { background: none; }
+.editor .cm-doc-hr { color: transparent; background: linear-gradient(#c8ccd2, #c8ccd2) center / 100% 1px no-repeat; }
 header .nav { display: flex; gap: 0.15rem; }
 header .nav button { display: flex; padding: 0.15rem 0.35rem; }
 header select { font-size: 0.8rem; padding: 0.1rem 0.3rem; border: 1px solid #ccc; border-radius: 4px; background: #fff; color: inherit; }
@@ -203,6 +210,9 @@ button.info:hover, button.info[aria-expanded="true"] { color: #3b6fd8; }
   .editor :is(.cm-doc-h1, .cm-doc-h2, .cm-doc-h3, .cm-doc-h4), .editor .cm-doc-list { color: #8fbcf0; }
   .editor .cm-doc-code { background: #2c313a; }
   .editor :is(.cm-doc-mark, .cm-doc-rule) { color: #6b7280; }
+  .editor .cm-doc-block { background: #23262c; border-left-color: #3d4350; }
+  .editor .cm-doc-pre { background-image: linear-gradient(#2c313a, #2c313a); }
+  .editor .cm-doc-hr { background-image: linear-gradient(#4b5260, #4b5260); }
   .shared { background: #1f3326; }
   .shared.warning { background: #3a321c; }
   .dialog { background: #262b36; }
