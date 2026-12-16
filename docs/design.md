@@ -1,6 +1,6 @@
 # Design
 
-Rocq and coq-lsp are compiled to WebAssembly by
+Rocq and vsrocq's language server are compiled to WebAssembly by
 [ocaml-emcc](https://github.com/rboudrouss/ocaml-emcc) in compiled mode
 (c_of_ocaml, then emcc). They run in a Web Worker and fetch plugins and
 libraries when a document needs them.
@@ -49,20 +49,28 @@ Firefox 121, Chrome 112 and later). `make compat NO_TAIL_CALLS=1` turns them
 into ordinary calls, but then a deep recursion aborts the worker inside
 c_of_ocaml (see [status.md](status.md)).
 
-### Messages without JSPI
+### Threads and messages
 
-CPS does not cover callbacks from C or JavaScript, so the worker's loop stays
-in `main`. Without JSPI to suspend it, it blocks on `Atomics.wait` while
-waiting for a message, and a blocked worker never receives a `postMessage`.
-The page sends its messages and its file operations through memory shared
-with the worker instead (`app/src/lib/channel.ts`, read by
-`web/rocq-web-io.js`). This needs a cross-origin isolated page, as the
-interrupts do.
+vsrocq's server runs its loop in one thread and checks in another, its
+prover thread, so that it can answer and interrupt while Rocq checks. Both
+builds have threads (ocaml-emcc's `--threads`, emscripten's pthreads). The
+program's `main` runs in a thread of its own (`-sPROXY_TO_PTHREAD`), so the
+worker's JavaScript thread stays free for the page's messages, with or
+without JSPI. `web/rocq-web-io.js` queues them as the server's standard
+input. The server waits for them with `Unix.select`, which ocaml-emcc's
+threads make emscripten's `poll`: called from a thread, it is proxied to the
+worker's thread and waits there until a message comes. The page's file
+operations (`web/rocq-web-fs.js`) are done by the worker's thread too,
+between the file system calls of Rocq's threads, which are proxied to it.
+
+Threads share memory, which browsers only give to a cross-origin isolated
+page. Elsewhere, such as an iframe in a page without these headers, Rocq
+does not start and the app says why.
 
 ## Plugins
 
 The plugins loaded by Corelib's prelude (ltac, number_string_notation,
-tauto, cc, firstorder, and coq-lsp's serlib for each) are linked into the
+tauto, cc, firstorder) are linked into the
 worker, which starts faster than loading them. All others are side modules.
 
 Rocq resolves `Declare ML Module "pkg"` with findlib and `Dynlink`. The
@@ -119,13 +127,10 @@ directory.
 
 `Redirect` writes what Rocq prints during its command to a file. Rocq swaps
 its formatters for the command, which only coqc's console prints to, so
-coq-lsp's feeder writes Rocq's messages there while they are swapped
+vsrocq's feeders write Rocq's messages there while they are swapped
 (patch 0006). Its warnings stay in the diagnostics too, and its errors only
-go there, as coqc prints them after the command. coq-lsp
-caches the result of each command for a state, so a command that writes
-files runs again when its result comes from the cache, its cached state kept
-(patch 0007). Otherwise undoing an edit left the files of the edited
-version.
+go there, as coqc prints them after the command. The worker gives Rocq
+`-output-directory /workspace`, as coqc's default, without its warning.
 
 ### Workspaces
 
@@ -148,22 +153,20 @@ Each workspace sees the others, and files at the root see all of them. Their
 modules are required by qualified name (`From Lib Require Base`,
 `Require Lib.Base`). The generated project files add a `-Q` for each
 directory of the other workspaces' load paths, relative to the folder
-(`-Q ../Lib Lib`). The root's project file adds them with `-R` instead.
-coq-lsp adds a project's `-Q` before its `-R`, and the root's
-`-R . Workspace` covers the workspaces' folders, so it would bind them last
-(Rocq binds a folder to a single name, and the warning for a folder bound
-twice is off). A project file written by the user decides for itself what it
+(`-Q ../Lib Lib`). The root's project file adds them with `-R` instead,
+before its `-R . Workspace`, which covers the workspaces' folders too: Rocq
+binds a folder to the first name given, and the warning for a folder bound
+twice is off. A project file written by the user decides for itself what it
 sees. "Write its _RocqProject" starts from the generated one, so these lines
 are there. The root's files are in no workspace's load path.
 
-Each workspace is a coq-lsp workspace folder (`/workspace/DIR`), with the
-root `/workspace` last, since coq-lsp takes the first folder that contains a
-file. The generated project files are written into the worker. When a
-project file changes or a workspace is added or removed, coq-lsp reads them
-again without restarting Rocq through `workspace/didChangeWorkspaceFolders`.
-The workspace is removed and added again, or all of them for the root's
-project file since coq-lsp searches them from the last added, and the
-document is reopened.
+The generated project files are written into the worker, in the
+workspaces' folders under `/workspace`. vsrocq reads a document's project
+file when it opens it, from the document's folder up. When a project file
+changes or a workspace is added or removed, the document is closed and
+opened again, without restarting Rocq, and
+`workspace/didChangeWatchedFiles` makes vsrocq drop the closed documents it
+keeps (patch 0008), so that they read theirs again.
 
 ### Libraries added by the user
 
@@ -186,19 +189,17 @@ app says so.
 ### Compiling dependencies
 
 Before checking a file, the app compiles the files it requires, in order.
-Each one is opened in coq-lsp, written as a `.vo` by `coq/saveVo`, then
-closed. `coq/saveVo` is patched to refuse a document with errors, and to
-name the module from the document's own load path rather than the one left
-by another document (otherwise a workspace renamed by its project file would
-compile under its former name). `coq/workspace_update` then makes coq-lsp
-check again with these `.vo`. It is patched so that documents opened later
-do not reuse what an earlier `Require` loaded.
+Each one is opened in vsrocq, checked to its end, written as a `.vo` by
+`rocqWeb/saveVo`, then closed. `rocqWeb/saveVo` (patch 0004) refuses a
+document with errors or not checked to its end, and names the module from
+the document's own load path, the one of its state. `prover/resetRocq`
+then makes vsrocq check the open documents again with these `.vo`, and
+`workspace/didChangeWatchedFiles` drops the closed ones, which would
+otherwise keep what they required before.
 
-Switching files closes the previous one. coq-lsp's caches are kept, so going
-back to a file is quick. `coq/trimCaches` (two `Gc.full_major`, which take
-seconds before the worker checks the next file) is sent only when the
-workspaces are read again, since the cached states have the former load
-paths.
+Switching files closes the previous one. vsrocq keeps the states of a
+closed document, so going back to it is quick, until its memory goes over a
+limit (4 GB, 1 GB in the compat build) or the files it reads change.
 
 Compiled `.vo` are kept in IndexedDB, the most recently used up to 256 MB.
 They are keyed by a SHA-256 of what they were compiled from: the version of
@@ -210,20 +211,27 @@ again.
 
 ### Step by step checking
 
-Step by step checking uses coq-lsp's `check_only_on_request`. A document is
-checked only up to the points of requests, here the goals at the point the
-page moves one sentence at a time, to the cursor, to the start or to the
-end. The page finds sentences itself (`app/src/lib/sentences.ts`). It stops
-before the first error in the diagnostics, since coq-lsp checks past errors,
-and moves the point back before an edit.
+Step by step checking uses vsrocq's manual mode. A document is checked only
+up to the points of requests (`prover/interpretToPoint`), here the goals at
+the point the page moves one sentence at a time, to the cursor, to the start
+or to the end. Otherwise vsrocq checks the whole document as it changes
+(continuous mode). The page finds sentences itself
+(`app/src/lib/sentences.ts`). It stops before the first error in the
+diagnostics, since vsrocq checks past errors, and moves the point back
+before an edit.
 
 ### Goals
 
-Goals are Rocq documents (`pp_format` "Pp"). The page lays them out for the
-panel's width (`app/src/components/goals/Pp.tsx`, Format's boxes and
-breaks). The goals before the sentence (`mode` "Prev" at its start) give
-what it changed. Words outside the longest common subsequence of the two are
-highlighted.
+vsrocq answers `prover/interpretToPoint` with the proof view of the last
+sentence ending before the point: its goals and messages. The page asks for
+one point at a time, and takes the first view of a sentence ending before
+it, since vsrocq also sends views as it checks. Goals are Rocq documents
+(`ppmode` "Pp"), their hypotheses apart (patch 0003). The page lays them out
+for the panel's width (`app/src/components/goals/Pp.tsx`, Format's boxes and
+breaks). The goals before the sentence (the view at its start) give what it
+changed. Words outside the longest common subsequence of the two are
+highlighted. Patch 0005 makes vsrocq answer for a sentence that failed
+without a state too, with its error.
 
 ### Search
 
@@ -233,24 +241,26 @@ the assets and downloaded on the first search.
 
 ## Interrupts
 
-The worker cannot receive messages while Rocq computes. The page shares a
-flag with it in a SharedArrayBuffer, which requires a cross-origin isolated
-page, and sets it on each edit. A Memprof callback in the worker, run at
-allocations, reads the flag (`worker/plugins/interrupt.c`) and sets
-`Control.interrupt`. Rocq's next `Control.check_for_interrupt` turns it
-into `Sys.Break`, then coq-lsp handles the edit and checks again from there.
+vsrocq checks in its prover thread, each task under a token of
+memprof-limits (built in vsrocq's recipe, since installing it with opam
+rebuilds Rocq). The page sends `prover/interrupt` with each edit. The
+server's thread reads it while Rocq checks and sets the token, then
+memprof-limits' Memprof callback, run at allocations in the prover thread,
+raises an exception. This stops Rocq in reductions too (`Eval compute`,
+unification), which never check for interrupts. Released Rocq is not safe
+for exceptions raised at any allocation (`Coq.Version.safe_for_memprof`, see
+[status.md](status.md)).
 
-Rocq's reductions (`Eval compute`, unification) never check for interrupts.
-An interrupt still pending after half a second is raised by the same
-callback, at an allocation, while coq-lsp runs a command. Native coq-lsp
-does this only through memprof-limits, which it uses only with Rocq's
-`+lsp` branch: it does not take released Rocq as safe for exceptions
-raised at any allocation (`Coq.Version.safe_for_memprof`).
+The requests vsrocq answers at once (hover, queries, the proof view) run
+under the same tokens, with a time limit. Patch 0007 makes these limits 10
+times longer, as Rocq runs slower in WebAssembly and a request that times
+out gives nothing.
 
 `Timeout` works by replacing Rocq's `Control.timeout` through
-`Control.set_timeout`. Rocq's own uses `setitimer` and `SIGALRM`, which
-WebAssembly never delivers. The same Memprof callback raises
-`Control.Timeout` once the deadline has passed.
+`Control.set_timeout` (`worker/lsp_worker.ml`). Rocq's own uses `setitimer`
+and `SIGALRM`, which WebAssembly never delivers. A thread sets the token of
+a command once its deadline has passed, and the command fails with
+`Control.Timeout`.
 
 ## Not supported
 

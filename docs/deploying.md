@@ -4,9 +4,8 @@ The site is static. `make dist` writes it to `dist/` once the builds are
 made ([building.md](building.md)). Any host works if it does the following.
 
 - **Cross-origin isolation.** Send `Cross-Origin-Opener-Policy: same-origin`
-  and `Cross-Origin-Embedder-Policy: require-corp`. The page shares memory
-  with Rocq's worker to interrupt it, and the compat build cannot receive
-  messages without it. Also send `Cross-Origin-Resource-Policy:
+  and `Cross-Origin-Embedder-Policy: require-corp`. Rocq runs in threads
+  that share memory, which only a cross-origin isolated page has. Also send `Cross-Origin-Resource-Policy:
   cross-origin`, without which a cross-origin isolated page cannot embed the
   site. `dist/_headers` sets them on Netlify and Cloudflare Pages. On hosts
   without custom headers (GitHub Pages), the service worker (`sw.js`) adds
@@ -93,9 +92,9 @@ preview deployment.
 ## Continuous deployment
 
 `.github/workflows/deploy.yml` builds and deploys the site on GitHub's
-runners, for each push to `main` and every Monday when the `v9.2` branch of
-[rocq-lsp](https://github.com/rocq-community/rocq-lsp) has a new commit.
-`scripts/update-coq-lsp.sh` then points the recipe at that commit, and the
+runners, for each push to `main` and every Monday when
+[vsrocq](https://github.com/rocq-prover/vsrocq) has a new 2.x release.
+`scripts/update-vsrocq.sh` then points the recipe at that release, and the
 workflow pushes the recipe once the site is deployed. Running the workflow
 by hand makes a full build.
 

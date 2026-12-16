@@ -14,7 +14,9 @@ cores helps (see `JOBS` below).
 
 - An opam switch named `rocq-web` with OCaml 5.4.1, `rocq-core` 9.2.0,
   `js_of_ocaml`, `ocaml-emcc` (pinned from its repository, 45e4b43 or
-  later, for coq-lsp's recipe) and the Rocq packages the site should
+  later, for vsrocq's recipe), vsrocq's dependencies (`lsp` 1.27, `jsonrpc`,
+  `sel`, `ppx_yojson_conv`, `ppx_blob`, `ppx_optcomp`, `base`; see
+  `.github/opam/packages`) and the Rocq packages the site should
   offer. The build ships every package of the switch.
   [status.md](status.md) lists the current ones.
 - c_of_ocaml 083e5706 or later, built separately as described in
@@ -34,18 +36,22 @@ The `Makefile` sets up this environment by itself. To get it in a shell, run
 `Makefile` is commented step by step and doubles as an example of a large
 OCaml program built with ocaml-emcc.
 
-1. ocaml-emcc builds coq-lsp's OCaml libraries for WebAssembly, into its
-   sysroot, from the recipe `emcc-recipes/coq-lsp/`. opam has no coq-lsp
-   for Rocq 9.2, so the recipe names its sources (a commit of the v9.2
-   branch), and its `patches/` change what rocq-web needs (see each
-   patch). This happens once, and again when the recipe changes.
+1. ocaml-emcc builds vsrocq's OCaml libraries for WebAssembly, into its
+   sysroot, from the recipe `emcc-recipes/vsrocq-language-server/`. The
+   recipe names its sources (a release of vsrocq, and memprof-limits, built
+   with it since opam would rebuild Rocq to install it), and its `patches/`
+   change what rocq-web needs (see each patch). This happens once, and
+   again when the recipe changes. Build a single program after the recipe
+   changes: the programs built at once would all patch its sources.
 2. ocaml-emcc compiles three dune executables to C, then to WebAssembly.
    `rocq_web.js` is `rocq compile`, used by the tests under node.
-   `lsp_worker.js` is coq-lsp under node, and the program the plugins are
-   linked against. `web/lsp_worker.js` is coq-lsp for a Web Worker.
+   `lsp_worker.js` is vsrocq's server under node, and the program the
+   plugins are linked against. `web/lsp_worker.js` is vsrocq's server for a
+   Web Worker. Both builds have threads (`--threads`), so every plugin is
+   built for shared memory.
 3. `ocaml-emcc plugin` compiles each plugin from its bytecode archive to a
    side module. This covers the plugins declared by the switch's
-   libraries, coq-lsp's serlib for each, and the findlib packages they need
+   libraries and the findlib packages they need
    that the worker does not link. Opam installs coq_makefile plugins as
    native code only, so their bytecode is first compiled from the package
    sources in `_build/byte-plugins/`.
@@ -84,7 +90,7 @@ The development server serves `out/BUILD/web` through the links
 
 `make dist` writes the built app and the files of both builds to `dist/`,
 each file with a brotli copy `FILE.br`. `make serve` serves it the way it
-must be served, cross-origin isolated (Rocq's interrupts need it) and
+must be served, cross-origin isolated (Rocq's threads need it) and
 compressed. Set `PORT=...` to change the port. [deploying.md](deploying.md)
 covers putting it online.
 
@@ -94,7 +100,7 @@ covers putting it online.
 |---------|----------------|
 | `tests/compare.sh [full\|compat]` | each `tests/*.v` with native Rocq and with the worker under node, outputs compared |
 | `tests/packages.sh` | every package of the switch loads under node |
-| `tests/lsp.mjs` | coq-lsp over stdio |
+| `tests/lsp.mjs` | vsrocq's server over stdio (`LSP_MODE=1`: continuous checking) |
 | `node tests/NAME.mjs [URL]` | the app in headless Chromium (`browser`, `goals`, `workspace`, `interrupt`...), at `http://localhost:5173/` by default |
 | `node tests/service_worker.mjs [DIR]` | the site of `make dist` (`dist` by default) offline, a new version, a host without headers |
 | `tests/remote.sh [-p PORT] HOST TEST.mjs` | one browser test run on another machine, reaching the local app through ssh |

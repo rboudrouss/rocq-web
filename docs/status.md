@@ -1,6 +1,6 @@
 # Status
 
-Rocq 9.2 with coq-lsp 0.2.5 (its v9.2 branch).
+Rocq 9.2 with vsrocq's language server 2.6.0.
 
 ## Full build (wasm64 and JSPI)
 
@@ -26,7 +26,7 @@ link shares the current file or all files, their text in the URL, with
 their libraries (see Libraries).
 
 **Dependencies.** A file that requires another (`Require Import A.`) is
-checked once that file is compiled with `coq/saveVo`, and again when it
+checked once that file is compiled with `rocqWeb/saveVo`, and again when it
 changes. If the dependency does not compile, its errors are shown. This
 works within a workspace and across workspaces (`From Lib Require`). The
 compiled `.vo` are kept in the browser between page loads.
@@ -119,9 +119,8 @@ file at the root whose name holds another text to `N_1.v`, and the page
 says so. Download saves the file, or all of them as a zip. Back to my files
 loads the page without the link, after asking when the session changed
 (tested by `tests/temp_session.mjs`). In a page without cross-origin
-isolation the full build
-runs, but edits do not interrupt Rocq and the compat build does not start.
-A page served with COOP `same-origin` and COEP `require-corp` or
+isolation Rocq does not start, since its threads share memory, and the app
+says why. A page served with COOP `same-origin` and COEP `require-corp` or
 `credentialless` makes the iframe isolated too, given
 `allow="cross-origin-isolated"`, which the Share dialog's HTML has. The site
 sends CORP `cross-origin` for that, without which such a page does not load
@@ -171,13 +170,11 @@ Chromium, local server, busy machine).
 - Not available in opam for Rocq 9.2: unicoq, mtac2, paramcoq, itauto,
   smpl, waterproof, QuickChick, graph-theory, algebra-tactics. Failing to
   build: reduction-effects, categories.
-- coq-lsp keeps everything it loaded. A worker that required 110 modules of
-  37 packages in turn used 9.5 GB. Restart frees it.
-- An interrupt from the Memprof callback is an exception raised at any
-  allocation in Rocq, which native coq-lsp only does through memprof-limits
-  with Rocq's `+lsp` branch. A lazy value being forced at that moment
-  raises it again later. This only happens when a command has not checked
-  for interrupts for half a second.
+- Rocq keeps the libraries it loaded. Restart frees them.
+- An interrupt is an exception raised by memprof-limits at any allocation in
+  Rocq, as vsrocq does natively, which released Rocq is not safe for (native
+  coq-lsp only does it with Rocq's `+lsp` branch). A lazy value being forced
+  at that moment raises it again later.
 
 ## Compat build (wasm64 lowered to wasm32, CPS stack)
 
