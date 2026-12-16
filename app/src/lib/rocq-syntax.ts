@@ -35,7 +35,7 @@ type State = {
 
 function docToken(stream: StringStream, state: State): string | null {
   if (state.block) {
-    if (stream.match(state.block === "code" ? /^\s*\]\]/ : /^\s*>>/)) {
+    if (stream.match(state.block === "code" ? /^\s*\]\]\]?/ : /^\s*>>/)) {
       state.block = "";
       return "meta";
     }
@@ -63,7 +63,7 @@ function docToken(stream: StringStream, state: State): string | null {
     }
     if (stream.match(/^-{4,}\s*$/)) return "contentSeparator";
     if (stream.match(/^-(?=\s)/)) return "list";
-    if (stream.match(/^\[\[\s*$/)) {
+    if (stream.match(/^\[\[\[?\s*$/)) {
       state.block = "code";
       return "meta";
     }
