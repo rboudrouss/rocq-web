@@ -243,7 +243,9 @@ into `Sys.Break`, then coq-lsp handles the edit and checks again from there.
 Rocq's reductions (`Eval compute`, unification) never check for interrupts.
 An interrupt still pending after half a second is raised by the same
 callback, at an allocation, while coq-lsp runs a command. Native coq-lsp
-does the same with memprof-limits, on OCaml 4.14 only.
+does this only through memprof-limits, which it uses only with Rocq's
+`+lsp` branch: it does not take released Rocq as safe for exceptions
+raised at any allocation (`Coq.Version.safe_for_memprof`).
 
 `Timeout` works by replacing Rocq's `Control.timeout` through
 `Control.set_timeout`. Rocq's own uses `setitimer` and `SIGALRM`, which

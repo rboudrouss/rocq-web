@@ -174,9 +174,10 @@ Chromium, local server, busy machine).
 - coq-lsp keeps everything it loaded. A worker that required 110 modules of
   37 packages in turn used 9.5 GB. Restart frees it.
 - An interrupt from the Memprof callback is an exception raised at any
-  allocation in Rocq, as with memprof-limits in native coq-lsp. A lazy value
-  being forced at that moment raises it again later. This only happens when
-  a command has not checked for interrupts for half a second.
+  allocation in Rocq, which native coq-lsp only does through memprof-limits
+  with Rocq's `+lsp` branch. A lazy value being forced at that moment
+  raises it again later. This only happens when a command has not checked
+  for interrupts for half a second.
 
 ## Compat build (wasm64 lowered to wasm32, CPS stack)
 
