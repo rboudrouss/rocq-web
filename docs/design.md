@@ -51,12 +51,15 @@ c_of_ocaml (see [status.md](status.md)).
 
 ### Threads and messages
 
-vsrocq's server runs its loop in one thread and checks in another, its
-prover thread, so that it can answer and interrupt while Rocq checks. Both
-builds have threads (ocaml-emcc's `--threads`, emscripten's pthreads). The
-program's `main` runs in a thread of its own (`-sPROXY_TO_PTHREAD`), so the
-worker's JavaScript thread stays free for the page's messages, with or
-without JSPI. `web/rocq-web-io.js` queues them as the server's standard
+vsrocq's server runs its loop in one thread and checks in another, so that
+it can answer and interrupt while Rocq checks. Both builds have threads
+(ocaml-emcc's `--threads`, emscripten's pthreads). Rocq checks in the
+program's main thread and the loop runs in a new one (patch 0009): the
+segmented stack of `--jspi` and the CPS stack of `--cps-stack` do not reach
+the code a new thread starts with, a callback from C, so a deep recursion
+there overflows the engine's stack. The main thread runs in a thread of its
+own too (`-sPROXY_TO_PTHREAD`), so the worker's JavaScript thread stays free
+for the page's messages, with or without JSPI. `web/rocq-web-io.js` queues them as the server's standard
 input. The server waits for them with `Unix.select`, which ocaml-emcc's
 threads make emscripten's `poll`: called from a thread, it is proxied to the
 worker's thread and waits there until a message comes. The page's file
