@@ -7,6 +7,7 @@ var base = new URL("./" + build + "/", self.location.href).href;
 var remote = {};
 self.Module = {
   rocqWebAssets: base,
+  arguments: ["-output-directory", "/workspace"],
   locateFile: function (path) { return remote[build + "/" + path] || base + path; },
   // the page shows that Rocq stopped (src/lsp.ts)
   onAbort: function (what) { self.postMessage({ rocqWebAbort: String(what) }); },
