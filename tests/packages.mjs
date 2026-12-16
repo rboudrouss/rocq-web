@@ -1,7 +1,7 @@
 // Requires modules of each package of the build (its packages.json: the
 // first, middle and last modules of each) in the app, one document each,
-// through the page's coq-lsp client (window.rocq): coq/saveVo answers once
-// the document is checked, then proof/goals gives the error of the Require
+// through the page's vsrocq client (window.rocq): the goals after the
+// Require give its error
 // (headless Chromium, as tests/browser.mjs):
 //   node tests/packages.mjs [PACKAGE...]
 import { launch } from "./launch.mjs";
@@ -16,7 +16,7 @@ await page.addInitScript(() => {
   localStorage.setItem("rocq-web:scratch.v", "Check nat.\n");
   localStorage.setItem("rocq-web:check", "all");
 });
-// a new worker for each package: coq-lsp keeps what it loaded
+// a new worker for each package: vsrocq keeps what it loaded
 const start = async () => {
   await page.goto(url);
   await page.waitForSelector('.status[data-status="Idle"]', { timeout: 120000 });
@@ -36,14 +36,13 @@ for (const p of packages) {
     const r = await page.evaluate(
       async ([mod, n]) => {
         const c = window.rocq, uri = `file:///workspace/T${n}.v`;
-        c.open(uri, `Require ${mod}.\n`, 1);
+        const text = `Require ${mod}.`;
+        c.open(uri, text, 1);
         try {
-          // (answers once the document is checked)
           const timeout = new Promise((ok) => setTimeout(() => ok("timeout"), 300000));
-          if ((await Promise.race([c.saveVo(uri, 1).catch(() => {}), timeout])) === "timeout")
-            return "not checked after 300 s";
-          const g = await c.goals(uri, 1, { line: 0, character: 2 }, "After", "Str");
-          return g?.error ?? null;
+          const g = await Promise.race([c.goals(uri, 1, { line: 0, character: text.length }), timeout]);
+          if (g === "timeout") return "not checked after 300 s";
+          return g.error ? JSON.stringify(g.error) : null;
         } catch (e) {
           return e.message;
         } finally {

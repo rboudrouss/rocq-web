@@ -56,8 +56,7 @@ const open = async (name) => {
   await page.locator(".files button.name", { hasText: name }).first().click();
   await page.waitForTimeout(500);
 };
-// the messages of line [line] (0-based), the cursor on its final dot (just
-// after it, coq-lsp answers for what follows)
+// the messages of line [line] (0-based), the cursor on its final dot
 const messages = async (line) => {
   await idle();
   await page.locator(".cm-line").nth(line).click();

@@ -1,5 +1,5 @@
 // Runs JavaScript in the app once FILE.v is checked, with c (the page's
-// coq-lsp client, window.rocq) and uri (FILE.v's), and prints its result
+// vsrocq client, window.rocq) and uri (FILE.v's), and prints its result
 // as JSON (headless Chromium, as tests/browser.mjs):
 //   node tests/probe.mjs FILE.v 'await c.goals(uri, 2, { line: 3, character: 0 })'
 import { readFileSync } from "node:fs";
