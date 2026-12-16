@@ -26,8 +26,4 @@ let install ~dir =
       ml_loop = (fun ?init_file:_ () -> ()) }
 
 
-external install_interrupts : unit -> unit = "rocq_web_install_interrupts"
-
-let interrupts () =
-  Callback.register "rocq-web interrupt" Control.interrupt;
-  install_interrupts ()
+external interrupted : unit -> bool = "rocq_web_interrupted"

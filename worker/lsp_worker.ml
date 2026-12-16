@@ -88,9 +88,8 @@ let getenv v d = Stdlib.Option.value (Sys.getenv_opt v) ~default:d
 let deadlines = ref []
 
 (* Rocq's [Control.timeout]: [f x], or an error once its deadline passed
-   (Control.Timeout raised by the Memprof callback of
-   [interrupt_reductions], then caught here unless an outer deadline
-   passed first) *)
+   (Control.Timeout raised by the Memprof callback of [interrupts], then
+   caught here unless an outer deadline passed first) *)
 let timeout n f x =
   let deadline = Unix.gettimeofday () +. n in
   let outer = !deadlines in
@@ -108,16 +107,17 @@ let timeout n f x =
     deadlines := outer;
     Exninfo.iraise e
 
-(* Rocq's reductions (cbv, compute, unification) never check for
-   interrupts: one still pending half a second after the page asked for it
-   (Control.interrupt, worker/plugins/interrupt.c) is raised by a Memprof
-   callback, at an allocation, if coq-lsp runs a command then (an
-   exception from anywhere in Rocq, which coq-lsp's interrupts of native
-   Rocq through memprof-limits also are). The same callback ends the
-   [Timeout]s past their deadline. *)
-let interrupt_reductions () =
+(* A Memprof callback, run at allocations, reads the flag the page sets to
+   interrupt Rocq and sets Control.interrupt, which Rocq's next
+   Control.check_for_interrupt turns into Sys.Break. Rocq's reductions
+   (cbv, compute, unification) never check for interrupts: one still
+   pending half a second later is raised by the callback if coq-lsp runs a
+   command then (an exception from anywhere in Rocq). The same callback
+   ends the [Timeout]s past their deadline. *)
+let interrupts () =
   let pending = ref None in
   let check _ =
+    if Rocq_web_plugins.Plugins.interrupted () then Control.interrupt := true;
     (if !Control.interrupt && !Coq.Limits.interruptible then
        let now = Unix.gettimeofday () in
        match !pending with
@@ -139,8 +139,7 @@ let interrupt_reductions () =
 
 let main () =
   Sys.interactive := false;
-  Rocq_web_plugins.Plugins.interrupts ();
-  interrupt_reductions ();
+  interrupts ();
   Coq.Limits.(select Coq);
   Coq.Limits.start ();
   Fleche.Io.CallBack.set io;

@@ -235,13 +235,13 @@ the assets and downloaded on the first search.
 
 The worker cannot receive messages while Rocq computes. The page shares a
 flag with it in a SharedArrayBuffer, which requires a cross-origin isolated
-page, and sets it on each edit. A minor GC hook in the worker
-(`worker/plugins/interrupt.c`) reads the flag and sets `Control.interrupt`.
-Rocq's next `Control.check_for_interrupt` turns it into `Sys.Break`, then
-coq-lsp handles the edit and checks again from there.
+page, and sets it on each edit. A Memprof callback in the worker, run at
+allocations, reads the flag (`worker/plugins/interrupt.c`) and sets
+`Control.interrupt`. Rocq's next `Control.check_for_interrupt` turns it
+into `Sys.Break`, then coq-lsp handles the edit and checks again from there.
 
 Rocq's reductions (`Eval compute`, unification) never check for interrupts.
-An interrupt still pending after half a second is raised by a Memprof
+An interrupt still pending after half a second is raised by the same
 callback, at an allocation, while coq-lsp runs a command. Native coq-lsp
 does the same with memprof-limits, on OCaml 4.14 only.
 

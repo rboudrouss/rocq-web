@@ -182,7 +182,7 @@
       post(s);
     },
     // 1 if the page asked to interrupt Rocq since the last call
-    // (worker/plugins/interrupt.c)
+    // (Plugins.interrupted, worker/plugins/interrupt.c)
     interrupted: function () {
       return interruptFlag && Atomics.exchange(interruptFlag, 0, 0) ? 1 : 0;
     },
