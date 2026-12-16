@@ -18,14 +18,17 @@
   rocq-runtime.plugins.firstorder))
 
 ; Rocq (rocq compile/repl) with its plugins loaded as wasm side modules:
-; the libraries of lsp_worker, the plugins being built against it
+; the packages of lsp_worker, the plugins being built against it, without
+; vsrocq's own (its options are Rocq's toplevel's too)
 (executable
  (name rocq_web)
  (modules rocq_web)
  (modes byte)
  (link_flags (-linkall))
  (libraries
-  rocq-runtime.toplevel vsrocq-language-server.vsrocqtop threads.posix rocq_web_plugins
+  rocq-runtime.toplevel threads.posix rocq_web_plugins
+  lsp sel base sexplib ppx_sexp_conv.runtime-lib ppx_deriving.runtime
+  vsrocq-language-server.memprof-limits
   rocq-runtime.plugins.ltac
   rocq-runtime.plugins.number_string_notation
   rocq-runtime.plugins.tauto
