@@ -6,7 +6,8 @@
 // copy (in the user's workspace, beside a folder of the same name in
 // name_2, the change in, the page loaded again without the link, told; a
 // library of ?lib kept as one), Download, Back to my files (asked once
-// after a change); another link pasted in the address bar opened; ?temp
+// after a change); another link pasted in the address bar opened, its
+// file as shared.v when its name is not a file's (../); ?temp
 // alone, a blank session; the Share dialog without a choice of session.
 //   node tests/temp_session.mjs [URL]
 import { execFileSync } from "node:child_process";
@@ -132,6 +133,12 @@ check(JSON.stringify(await stored(page)) === JSON.stringify(["course/Mine.v"]), 
 await page.evaluate((h) => { location.hash = h; }, `share=Other.v:${deflate("Definition other := 0.\n")}`);
 await editorHas(page, "Definition other");
 check((await shownFiles(page)).includes("Other.v") && !(await shownFiles(page)).includes("Snippet.v"), "another link's # pasted: its file opened");
+
+// a name that is not a file's (../): the file as shared.v
+await page.evaluate((h) => { location.hash = h; }, `share=${encodeURIComponent("../../plugins/x.v")}:${deflate("Definition odd := 0.\n")}`);
+await editorHas(page, "Definition odd");
+const odd = await shownFiles(page);
+check(odd.includes("shared.v") && !odd.includes("Other.v"), `a link's name not a file's: shared.v (${odd})`);
 
 // Back to my files: changed, asked once (not again before unloading)
 await page.locator(".cm-content").click();
