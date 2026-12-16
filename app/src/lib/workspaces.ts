@@ -95,14 +95,15 @@ export const visibleWorkspaces = (dir: string, workspaces: string[]) => workspac
 // The generated project file of a workspace: its folder, its modules
 // NAME.*, and the load path of the workspaces it sees, their paths
 // relative to its folder: -Q (by their qualified names only), the root's
-// -R (its -R . would bind their folders too)
+// -R, first (Rocq binds a folder to the first name given, and its -R .
+// covers their folders too)
 export function generatedProject(dir: string, files: string[], workspaces: string[], read: (name: string) => string) {
   const up = dir === root ? "" : "../".repeat(dir.split("/").length);
   const option = dir === root ? "-R" : "-Q";
   const seen = visibleWorkspaces(dir, workspaces).flatMap((w) =>
     loadPath(w, files, read).map(([d, name]) => `${option} ${up}${d ? `${w}/${d}` : w} ${name}\n`),
   );
-  return `-R . ${logicalName(dir)}\n${seen.join("")}${args}`;
+  return `${seen.join("")}-R . ${logicalName(dir)}\n${args}`;
 }
 
 // The project file of a workspace as Rocq reads it: [path in the
