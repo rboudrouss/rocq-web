@@ -1,7 +1,8 @@
 // The app with several files (headless Chromium, as tests/browser.mjs):
 // B.v requires A.v, compiled first; the outline, a query, go to
-// definition (in A.v, then in Stdlib's sources), the packages, a link
-// sharing B.v, a folder on disk; and a change of A.v that breaks B.v:
+// definition (in A.v, then in Stdlib's sources; the name under Ctrl
+// underlined), the packages, a link sharing B.v, a folder on disk; and a
+// change of A.v that breaks B.v:
 //   node tests/files.mjs [URL]
 import { join } from "node:path";
 import { launch } from "./launch.mjs";
@@ -77,7 +78,16 @@ check("query", /Workspace\.A\.a|a : nat/.test(about), about.replace(/\s+/g, " ")
     const c = v.coordsAtPos(text.indexOf("Check a") + "Check ".length);
     return { x: c.left + 2, y: (c.top + c.bottom) / 2 };
   });
+  await page.mouse.move(x, y);
   await page.keyboard.down("Control");
+  const link = () => page.locator(".cm-link").textContent({ timeout: 5000 }).catch(() => null);
+  const shown = await link();
+  const hand = await page.locator(".cm-link").evaluate((e) => getComputedStyle(e).cursor).catch(() => null);
+  check("Ctrl over a: underlined, a hand", shown === "a" && hand === "pointer", `${shown} ${hand}`);
+  await page.mouse.move(x - 30, y);
+  await page.waitForTimeout(500);
+  check("Ctrl over Check: nothing", !(await page.locator(".cm-link").count()));
+  await page.mouse.move(x, y);
   await page.mouse.click(x, y);
   await page.keyboard.up("Control");
   await page.waitForFunction(() => document.querySelector("header .file")?.textContent === "A.v", null, { timeout: 20000 }).then(
@@ -110,6 +120,9 @@ check("B.v fails after A.v changed", errs.length > 0, errs.join(" | ").slice(0, 
     return { x: c.left, y: (c.top + c.bottom) / 2 };
   });
   await page.keyboard.down("Control");
+  await page.mouse.move(x, y);
+  const shown = await page.locator(".cm-link").textContent({ timeout: 5000 }).catch(() => null);
+  check("Ctrl over Nat.pred_succ: underlined", shown === "Nat.pred_succ", shown);
   await page.mouse.click(x, y);
   await page.keyboard.up("Control");
   await page.waitForSelector(".library-bar", { timeout: 20000 }).then(
