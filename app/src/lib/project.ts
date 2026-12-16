@@ -9,6 +9,7 @@
 // writes them instead of compiling.
 import { extraDependencies, named } from "./extra";
 import type { LspClient } from "./lsp";
+import { positionAt } from "./sentences";
 import { digest, getVo, putVo } from "./voCache";
 import { filesOf, moduleName, root, visibleWorkspaces, workerUri, workspaceOf } from "./workspaces";
 
@@ -173,7 +174,7 @@ export class Project {
     this.client.open(uri, text, version);
     try {
       // (checked to its end first, when Rocq checks only on request)
-      await this.client.goals(uri, version, { line: text.split("\n").length + 1, character: 0 }).catch(() => {});
+      await this.client.goals(uri, version, positionAt(text, text.length)).catch(() => {});
       await this.client.saveVo(uri, version);
     } catch (e) {
       this.built.delete(name);
