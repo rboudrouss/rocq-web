@@ -179,7 +179,7 @@ export class Project {
     } catch (e) {
       this.built.delete(name);
       const m = (e as Error).message;
-      const line = /with errors \(line (\d+)\)/.exec(m)?.[1];
+      const line = /has errors \(line (\d+)\)/.exec(m)?.[1];
       throw new Error(`${name} does not compile (${line ? `an error at line ${line}` : m})`);
     } finally {
       this.client.close(uri);

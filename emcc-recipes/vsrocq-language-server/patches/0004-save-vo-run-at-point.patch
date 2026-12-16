@@ -5,10 +5,10 @@ point. A closed document is dropped, so that reopened it reads its project
 file again.
 
 diff --git a/language-server/dm/documentManager.ml b/language-server/dm/documentManager.ml
-index 4e6c4189..08b56e24 100644
+index 4e6c4189..b2d52e21 100644
 --- a/language-server/dm/documentManager.ml
 +++ b/language-server/dm/documentManager.ml
-@@ -460,6 +460,29 @@ let search st ~id pos s =
+@@ -460,6 +460,32 @@ let search st ~id pos s =
    let vs = rocq_state_for st pos in
    QueryManager.search ~doc_id:(Document.id st.document) ~printing:st.printing ~vs ~id s
  
@@ -19,8 +19,11 @@ index 4e6c4189..08b56e24 100644
 +(* Writes the .vo of the document, once checked without errors *)
 +let save_vo st =
 +  let is_error d = d.Diagnostic.severity = Some DiagnosticSeverity.Error in
-+  if List.exists is_error (all_diagnostics st) then Error (Pp.str "The file has errors.")
-+  else
++  match List.filter is_error (all_diagnostics st) with
++  | d :: ds ->
++    let line = List.fold_left (fun l d -> min l d.Diagnostic.range.start.line) d.range.start.line ds in
++    Error Pp.(str "The file has errors (line " ++ int (line + 1) ++ str ").")
++  | [] ->
 +    let vs = match Document.get_last_sentence st.document with
 +      | None -> Some st.init_vs
 +      | Some s -> Utilities.get_vernac_state s.Document.checked
