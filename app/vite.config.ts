@@ -45,6 +45,25 @@ function rocqBuilds(): Plugin {
   return { name: "rocq-builds", configureServer: serve, configurePreviewServer: serve };
 }
 
+// The built page runs only its own scripts (the development server's React
+// plugin inlines one)
+function csp(): Plugin {
+  return {
+    name: "csp",
+    apply: "build",
+    transformIndexHtml: () => [
+      {
+        tag: "meta",
+        attrs: {
+          "http-equiv": "Content-Security-Policy",
+          content: "script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'self'",
+        },
+        injectTo: "head-prepend",
+      },
+    ],
+  };
+}
+
 // What the About panel shows of the build: rocq-web's commit, the commit of
 // the last full build of the programs (out/.built-commit, written by the
 // deploy workflow), coq-lsp's commit and the patches applied to it
@@ -82,7 +101,7 @@ export default defineConfig({
   // relative URLs: the site works from any directory of a server
   base: "./",
   define: { __ROCQ_WEB_BUILD__: JSON.stringify(buildInfo()) },
-  plugins: [react(), rocqBuilds()],
+  plugins: [react(), rocqBuilds(), csp()],
   server: { headers },
   preview: { headers },
 });
