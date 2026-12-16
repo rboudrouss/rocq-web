@@ -202,8 +202,10 @@ writeFileSync(
     version,
     // OCAMLRUNPARAM sets a minor heap of 32 MB. Otherwise Rocq sets 256 MB,
     // which takes 130 ms to clear at startup and makes no proof faster.
+    // Rocq checks that ROCQRUNTIMELIB/plugins exists.
     env: {
       ROCQLIB: "/coqlib",
+      ROCQRUNTIMELIB: "/",
       ROCQ_WEB_PLUGINS: "/plugins",
       OCAMLFIND_CONF: "/findlib/findlib.conf",
       OCAMLRUNPARAM: "s=4M,o=120",
