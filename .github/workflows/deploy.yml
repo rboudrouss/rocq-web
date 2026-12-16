@@ -1,14 +1,13 @@
 name: Deploy
 
 # Builds and deploys the site (docs/deploying.md) on GitHub's runners, for
-# each push to main, and every Monday when coq-lsp's v9.2 branch has a new
-# commit. A push changing only the app, the docs, the tests or this file
+# each push to main, and every Monday when vsrocq has a new 2.x release. A push changing only the app, the docs, the tests or this file
 # since the last full build redeploys the site only, with that build's
 # artifacts.
 #
 #   plan      what to redo: all, site or nothing
 #   switch    the opam switch, from the cache unless .github/opam/ changed
-#   sysroot   ocaml-emcc's libraries for wasm64 (coq-lsp, rocq-runtime...)
+#   sysroot   ocaml-emcc's libraries for wasm64 (vsrocq, rocq-runtime...)
 #   build     full and compat, in parallel
 #   deploy    R2 and Pages
 on:
@@ -37,7 +36,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       redo: ${{ steps.plan.outputs.redo }}
-      coq-lsp: ${{ steps.plan.outputs.commit }}
+      vsrocq: ${{ steps.plan.outputs.version }}
       built-run: ${{ steps.plan.outputs.built-run }}
       built-commit: ${{ steps.plan.outputs.built-commit }}
     steps:
@@ -62,9 +61,9 @@ jobs:
             built=$(cat "$RUNNER_TEMP/built/commit")
           fi
           if [ "$EVENT" = schedule ]; then
-            coq_lsp=$(scripts/update-coq-lsp.sh)
-            echo "$coq_lsp" >> "$GITHUB_OUTPUT"
-            case $coq_lsp in *changed=true*) redo=all ;; *) redo=nothing ;; esac
+            vsrocq=$(scripts/update-vsrocq.sh)
+            echo "$vsrocq" >> "$GITHUB_OUTPUT"
+            case $vsrocq in *changed=true*) redo=all ;; *) redo=nothing ;; esac
           elif [ "$EVENT" = push ] && [ -n "$built" ] && git cat-file -e "$built^{commit}" 2>/dev/null &&
             ! git diff --name-only "$built" HEAD | grep -qvE "$site_only"; then
             redo=site
@@ -132,15 +131,15 @@ jobs:
       ocaml-emcc: ${{ steps.commits.outputs.ocaml-emcc }}
       c-of-ocaml: ${{ steps.commits.outputs.c-of-ocaml }}
     env:
-      COQ_LSP: ${{ needs.plan.outputs.coq-lsp }}
+      VSROCQ: ${{ needs.plan.outputs.vsrocq }}
     steps:
       - uses: actions/checkout@v7
       - id: commits
         run: |
           echo "ocaml-emcc=$(git ls-remote https://github.com/rboudrouss/ocaml-emcc.git HEAD | cut -f1)" >> "$GITHUB_OUTPUT"
           echo "c-of-ocaml=$(git ls-remote https://github.com/rboudrouss/C_of_ocaml.git HEAD | cut -f1)" >> "$GITHUB_OUTPUT"
-      - if: env.COQ_LSP != ''
-        run: scripts/update-coq-lsp.sh "$COQ_LSP"
+      - if: env.VSROCQ != ''
+        run: scripts/update-vsrocq.sh "$VSROCQ"
       - id: cached
         uses: actions/cache/restore@v6
         with:
@@ -178,11 +177,11 @@ jobs:
       matrix:
         build: [full, compat]
     env:
-      COQ_LSP: ${{ needs.plan.outputs.coq-lsp }}
+      VSROCQ: ${{ needs.plan.outputs.vsrocq }}
     steps:
       - uses: actions/checkout@v7
-      - if: env.COQ_LSP != ''
-        run: scripts/update-coq-lsp.sh "$COQ_LSP"
+      - if: env.VSROCQ != ''
+        run: scripts/update-vsrocq.sh "$VSROCQ"
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/toolchain
         with:
@@ -215,7 +214,7 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       WRANGLER: npx --yes wrangler@4.165.0
       REDO: ${{ needs.plan.outputs.redo }}
-      COQ_LSP: ${{ needs.plan.outputs.coq-lsp }}
+      VSROCQ: ${{ needs.plan.outputs.vsrocq }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -226,8 +225,8 @@ jobs:
       - uses: pnpm/action-setup@v6
         with:
           version: 12
-      - if: env.COQ_LSP != ''
-        run: scripts/update-coq-lsp.sh "$COQ_LSP"
+      - if: env.VSROCQ != ''
+        run: scripts/update-vsrocq.sh "$VSROCQ"
       # This run's builds, or those of the last full build for the site only
       - uses: actions/download-artifact@v8
         with:
@@ -258,11 +257,11 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/built"
           cp out/.built-commit "$RUNNER_TEMP/built/commit"
-      - if: env.COQ_LSP != ''
+      - if: env.VSROCQ != ''
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -qm "build(coq-lsp): ${COQ_LSP:0:8} of the v9.2 branch" emcc-recipes/coq-lsp/recipe.sh
+          git commit -qm "build(vsrocq): $VSROCQ" emcc-recipes/vsrocq-language-server/recipe.sh
           git rev-parse HEAD > "$RUNNER_TEMP/built/commit"
           git pull -q --rebase
           git push
