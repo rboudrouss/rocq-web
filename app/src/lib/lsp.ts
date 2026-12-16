@@ -1,6 +1,7 @@
 // A JSON-RPC client of vsrocq's language server, running in a Web Worker
 // (public/rocq/worker.js): messages are JSON strings.
 import type { Pp, Text } from "./pp";
+import { positionAt } from "./sentences";
 
 export type Position = { line: number; character: number };
 export type Range = { start: Position; end: Position };
@@ -101,6 +102,19 @@ const settings = (checkOnRequest: boolean) => ({
 
 type Waiting = { uri: string; position: Position; ok: (v: ProofView) => void; fail: (e: Error) => void };
 
+// The range of [old] that [now] replaces, and its text (not within a
+// surrogate pair)
+function changed(old: string, now: string): [number, number, string] {
+  const low = (s: string, i: number) => /[\udc00-\udfff]/.test(s[i] ?? "");
+  let p = 0;
+  while (p < old.length && p < now.length && old[p] === now[p]) p++;
+  if (p > 0 && (low(old, p) || low(now, p))) p--;
+  let q = 0;
+  while (q < old.length - p && q < now.length - p && old[old.length - 1 - q] === now[now.length - 1 - q]) q++;
+  if (q > 0 && (low(old, old.length - q) || low(now, now.length - q))) q--;
+  return [p, old.length - q, now.slice(p, now.length - q)];
+}
+
 const before = (a: Position, b: Position) => a.line < b.line || (a.line === b.line && a.character <= b.character);
 
 export class LspClient {
@@ -112,8 +126,8 @@ export class LspClient {
   // .vo kept by lib/project.ts were compiled against them)
   readonly version: Promise<string>;
   private checkOnRequest = false;
-  // the open documents: their version
-  private documents = new Map<string, number>();
+  // the open documents: their version and text
+  private documents = new Map<string, { version: number; text: string }>();
   // (one interpretToPoint at a time: vsrocq answers it with the proof view
   // of a sentence ending before its point, among the ones it sends as it
   // checks)
@@ -163,7 +177,7 @@ export class LspClient {
     switch (msg.method) {
       case "textDocument/publishDiagnostics": {
         const u = msg.params.uri;
-        h.diagnostics?.(u, this.documents.get(u) ?? 0, msg.params.diagnostics);
+        h.diagnostics?.(u, this.documents.get(u)?.version ?? 0, msg.params.diagnostics);
         break;
       }
       case "prover/updateHighlights": {
@@ -258,15 +272,20 @@ export class LspClient {
   }
 
   open(uri: string, text: string, version: number) {
-    this.documents.set(uri, version);
+    this.documents.set(uri, { version, text });
     this.notify("textDocument/didOpen", { textDocument: { uri, languageId: "rocq", version, text } });
   }
 
+  // (vsrocq takes only changes of a range: the one that changed)
   change(uri: string, text: string, version: number) {
-    this.notify("prover/interrupt", { textDocument: { uri } });
-    this.documents.set(uri, version);
+    const d = this.documents.get(uri);
+    if (!d) return;
+    this.notify("prover/interrupt", { textDocument: { uri, version: d.version } });
+    this.documents.set(uri, { version, text });
     this.outdated(uri);
-    this.notify("textDocument/didChange", { textDocument: { uri, version }, contentChanges: [{ text }] });
+    const [start, end, inserted] = changed(d.text, text);
+    const range = { start: positionAt(d.text, start), end: positionAt(d.text, end) };
+    this.notify("textDocument/didChange", { textDocument: { uri, version }, contentChanges: [{ range, text: inserted }] });
   }
 
   close(uri: string) {
@@ -321,7 +340,7 @@ export class LspClient {
     const view = this.viewQueue.then(
       () =>
         new Promise<ProofView>((ok, fail) => {
-          if (this.documents.get(uri) !== version) return fail(new Error("the document changed"));
+          if (this.documents.get(uri)?.version !== version) return fail(new Error("the document changed"));
           this.view = { uri, position, ok, fail };
           this.notify("prover/interpretToPoint", { textDocument: { uri, version }, position });
         }),
