@@ -13,7 +13,8 @@ let loop () =
     let info = Exninfo.capture exn in
     log.error (fun () ->
         "server stopped on an uncaught exception: "
-        ^ Pp.string_of_ppcmds (CErrors.iprint_no_report info))
+        ^ Pp.string_of_ppcmds (CErrors.iprint_no_report info));
+    exit 1
 
 (* Rocq's own Timeout (setitimer and SIGALRM) never fires in WebAssembly *)
 let deadlines = ref []

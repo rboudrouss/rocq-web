@@ -10,5 +10,6 @@ self.Module = {
   locateFile: function (path) { return remote[build + "/" + path] || base + path; },
   // the page shows that Rocq stopped (src/lsp.ts)
   onAbort: function (what) { self.postMessage({ rocqWebAbort: String(what) }); },
+  onExit: function (code) { self.postMessage({ rocqWebAbort: "exit " + code }); },
 };
 importScripts(base + "lsp_worker.js");
