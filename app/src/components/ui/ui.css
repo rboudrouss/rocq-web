@@ -10,7 +10,7 @@
 .icon-button:disabled { opacity: 0.4; cursor: default; }
 .output-link button { border: 0; background: none; padding: 0; font: inherit; color: #3b6fd8; cursor: pointer; }
 .output-link button:hover { text-decoration: underline; }
-@media (prefers-color-scheme: dark) {
+:where([data-theme="dark"]) {
   .context-menu { background: #282c34; border-color: #444b58; }
   .context-menu button:hover:not(:disabled) { background: #333946; }
   .context-menu hr { border-color: #3a404c; }

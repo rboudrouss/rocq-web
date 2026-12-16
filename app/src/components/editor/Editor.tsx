@@ -4,16 +4,18 @@ import { autocompletion, type CompletionContext, type CompletionResult } from "@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { type Diagnostic as CmDiagnostic, lintGutter, setDiagnostics } from "@codemirror/lint";
-import { EditorState, StateEffect, StateField, type Text } from "@codemirror/state";
+import { Compartment, EditorState, StateEffect, StateField, type Text } from "@codemirror/state";
 import { Decoration, EditorView, highlightActiveLine, hoverTooltip, keymap, lineNumbers } from "@codemirror/view";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import type { CompletionItem, Diagnostic, Hover, Position, Range } from "../../lib/lsp";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { rocq } from "../../lib/rocq-syntax";
 import { ctrlLink } from "./link";
+import { type Theme, onTheme, theme } from "../../lib/theme";
 
 // the system's dark mode, when the editor is created
-const dark = () => window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+const colors = (t: Theme) => (t === "dark" ? oneDark : syntaxHighlighting(defaultHighlightStyle));
+const themed = new Compartment();
 
 export type EditorHandle = {
   setDiagnostics: (d: Diagnostic[]) => void;
@@ -182,7 +184,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
           }),
           ctrlLink(() => callbacks.current.hasDefinition),
           EditorState.readOnly.of(!!callbacks.current.readOnly),
-          dark() ? oneDark : syntaxHighlighting(defaultHighlightStyle),
+          themed.of(colors(theme())),
           callbacks.current.plain ? [] : rocq,
           lintGutter(),
           // (the part being checked shown over the part checked: inside it)
@@ -224,7 +226,11 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
     }
     // for tests (tests/*.mjs)
     if (!callbacks.current.readOnly) (window as unknown as { rocqView: EditorView }).rocqView = v;
-    return () => v.destroy();
+    const off = onTheme((t) => v.dispatch({ effects: themed.reconfigure(colors(t)) }));
+    return () => {
+      off();
+      v.destroy();
+    };
     // the initial text only
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

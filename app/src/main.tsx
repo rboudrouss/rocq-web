@@ -7,7 +7,10 @@ import { pickBuild } from "./lib/detect";
 import { dropScratch, fromLink, setActiveFile } from "./lib/storage";
 import { registerServiceWorker } from "./lib/update";
 import { setLibraries } from "./lib/workspaces";
+import { initTheme } from "./lib/theme";
 import "./styles.css";
+
+initTheme();
 
 // the service worker: the page offline, its new versions, cross-origin
 // isolation on hosts without headers

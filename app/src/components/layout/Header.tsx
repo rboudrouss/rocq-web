@@ -2,10 +2,22 @@
 // open, when Rocq checks it (step by step: RocqIDE's buttons), the actions
 // on the page. On a phone, the button of the panels, the actions in a menu
 // (the buttons under the editor: StepBar).
-import { ArrowDown, ArrowDownToLine, ArrowRightToLine, ArrowUp, ArrowUpToLine, CircleHelp, EllipsisVertical, Menu } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowDownToLine,
+  ArrowRightToLine,
+  ArrowUp,
+  ArrowUpToLine,
+  CircleHelp,
+  EllipsisVertical,
+  Menu,
+  Moon,
+  Sun,
+} from "lucide-react";
 import { useState } from "react";
 import type { Move } from "../../hooks/useDocument";
 import { navLabel } from "../../lib/keys";
+import { useTheme } from "../../lib/theme";
 import { type TemporaryActions, TemporaryBadge } from "./TemporaryBadge";
 import { UpdateBadge } from "./UpdateBadge";
 
@@ -38,6 +50,8 @@ type Props = {
 
 export function Header(p: Props) {
   const [menu, setMenu] = useState(false);
+  const [theme, toggleTheme] = useTheme();
+  const other = theme === "dark" ? "Light mode" : "Dark mode";
   const mode = (
     <select
       value={p.stepByStep ? "step" : "all"}
@@ -94,6 +108,7 @@ export function Header(p: Props) {
             {mode}
             {actions}
             <button onClick={p.help}>Keyboard shortcuts</button>
+            <button onClick={toggleTheme}>{other}</button>
           </div>
         )}
       </header>
@@ -134,6 +149,9 @@ export function Header(p: Props) {
       {actions}
       <button className="help-button" onClick={p.help} title="Keyboard shortcuts" aria-label="Keyboard shortcuts">
         <CircleHelp size={15} />
+      </button>
+      <button className="help-button" onClick={toggleTheme} title={other} aria-label={other}>
+        {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
       </button>
     </header>
   );

@@ -2,7 +2,7 @@
   font-family: system-ui, sans-serif;
   color: #1d1d1f;
   background: #fafafa;
-  color-scheme: light dark;
+  color-scheme: light;
 }
 body { margin: 0; }
 button { font: inherit; cursor: pointer; }
@@ -179,8 +179,8 @@ button.info:hover, button.info[aria-expanded="true"] { color: #3b6fd8; }
 .status[data-status="crashed"] { background: #fbd5d5; }
 
 /* The system's dark mode */
-@media (prefers-color-scheme: dark) {
-  :root { color: #d7dae0; background: #1f2229; }
+:where([data-theme="dark"]) {
+  &:root { color: #d7dae0; background: #1f2229; color-scheme: dark; }
   header, aside.left, aside.right, .tabs nav { border-color: #353a45 !important; }
   header button, .actions button, .button, .library-bar button, .presets button, .shared button { background: #2b303b; color: #d7dae0; border-color: #444b58; }
   input { background: #282c34; color: #d7dae0; border-color: #444b58; }
@@ -257,7 +257,7 @@ button.info:hover, button.info[aria-expanded="true"] { color: #3b6fd8; }
   main.with-sidebar { grid-template-columns: auto 12rem minmax(0, 1fr) minmax(14rem, 22rem); }
   header { flex-wrap: wrap; gap: 0.5rem; }
 }
-@media (prefers-color-scheme: dark) {
+:where([data-theme="dark"]) {
   .examples li button:hover { background: #2f3542; }
   .examples li button div { color: #9198a5; }
 }
@@ -266,7 +266,7 @@ button.info:hover, button.info[aria-expanded="true"] { color: #3b6fd8; }
 .library-search li button:hover { background: #eef1f6; }
 .library-search .statement { font-family: ui-monospace, monospace; font-size: 0.75rem; color: #555; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .library-search input { margin-bottom: 0.4rem; }
-@media (prefers-color-scheme: dark) {
+:where([data-theme="dark"]) {
   .library-search li button:hover { background: #2b303b; }
   .library-search .statement { color: #9198a5; }
 }
@@ -321,7 +321,7 @@ header.mobile .menu button, header.mobile .menu select { font-size: 0.95rem; pad
 .keys button { min-width: 2.3rem; height: 2.2rem; font-family: ui-monospace, monospace; font-size: 14px; }
 .keys button.move { background: #dde7fb; border-color: #b9cdf3; }
 
-@media (prefers-color-scheme: dark) {
+:where([data-theme="dark"]) {
   header.mobile .menu { background: #2b303b; border-color: #444b58; }
   .app.mobile aside.left { background: #1f2229; border-color: #353a45; }
   .app.mobile aside.left .activity { border-color: #353a45; }
@@ -347,11 +347,11 @@ header.mobile .menu button, header.mobile .menu select { font-size: 0.95rem; pad
 .about dd { margin: 0; }
 .about ul { margin: 0.3rem 0; padding-left: 1.1rem; }
 .about li { margin: 0.2rem 0; }
-@media (prefers-color-scheme: dark) {
+:where([data-theme="dark"]) {
   .about a { color: #7aa5ff; }
   .about h3, .about dt { color: #9198a5; }
 }
 .shared .button { border: 1px solid #ccc; background: #fff; white-space: nowrap; }
-@media (prefers-color-scheme: dark) {
+:where([data-theme="dark"]) {
   .shared .button { background: #2b303b; border-color: #444b58; }
 }

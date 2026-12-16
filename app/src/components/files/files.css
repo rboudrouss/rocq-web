@@ -26,7 +26,7 @@
 .files li button.name.apart { font-style: italic; color: #6b7280; }
 .produced li button.name { flex: 1; text-align: left; font-family: ui-monospace, monospace; font-size: 0.85rem; }
 .disk { color: #3b6fd8; font-size: 0.8em; }
-@media (prefers-color-scheme: dark) {
+:where([data-theme="dark"]) {
   .files-toolbar { border-color: #353a45; }
   .files li.on { background: #2f3a52; }
   .files li.dir:hover, .files li:not(.folder):not(.dir):hover { background: #2b303b; }

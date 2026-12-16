@@ -4,7 +4,7 @@
 .activity button.on { color: #1d1d1f; border-left-color: #3b6fd8; }
 .activity-badge { position: absolute; top: 0.3rem; right: 0.35rem; min-width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #d43c3c; font-size: 0; }
 .help-button { display: inline-flex; align-items: center; }
-@media (prefers-color-scheme: dark) {
+:where([data-theme="dark"]) {
   .activity { background: #1a1d23; border-color: #353a45; }
   .activity button { color: #7d8490; }
   .activity button:hover, .activity button.on { color: #e6e8ec; }
