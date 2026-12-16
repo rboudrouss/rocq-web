@@ -125,6 +125,12 @@ export function useRocqSession({ build, ws, log }: { build: string; ws: Workspac
   );
 
   useEffect(() => {
+    // (its threads share memory, which only a cross-origin isolated page has)
+    if (!crossOriginIsolated) {
+      log("Rocq cannot start: this page is not cross-origin isolated. Embedded, the page around it needs the headers of Share, Embed.");
+      setStatus("crashed");
+      return;
+    }
     const c = new LspClient(
       `${base}rocq/worker.js?build=${build}`,
       {
