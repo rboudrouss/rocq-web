@@ -1,0 +1,71 @@
+Redirect writes what Rocq prints during its command to its file. Rocq only
+swaps Topfmt's formatters for the command, which coqc's console feeder
+prints to, so the feeders of the documents and of the queries write Rocq's
+messages there too while they are swapped, as coqc would. The command's
+output goes only to the file, its warnings stay in the diagnostics too, and
+its errors only go there, as coqc prints them after the command.
+
+diff --git a/language-server/dm/documentManager.ml b/language-server/dm/documentManager.ml
+index 08b56e24..cbbda798 100644
+--- a/language-server/dm/documentManager.ml
++++ b/language-server/dm/documentManager.ml
+@@ -332,8 +332,10 @@ let local_feedback feedback_queue : event Sel.Event.t =
+     (fun x xs -> LocalFeedback(x :: xs))
+ 
+ let install_feedback_listener doc_id send =
++  let console = !Topfmt.std_ft in
+   Log.feedback_add_feeder_on_Message (fun route span doc lvl loc qf msg ->
+-    if lvl != Feedback.Debug && doc = doc_id then send (route,span,(lvl,loc, qf, msg)))
++    if lvl != Feedback.Debug && doc = doc_id && Log.redirected ~console lvl loc qf msg then
++      send (route,span,(lvl,loc, qf, msg)))
+ 
+ let interrupt_execution st = CheckingManager.interrupt_execution st.checking_state
+ 
+diff --git a/language-server/dm/log.ml b/language-server/dm/log.ml
+index 274b3455..051c6b65 100644
+--- a/language-server/dm/log.ml
++++ b/language-server/dm/log.ml
+@@ -120,6 +120,16 @@ let feedback_add_feeder_on_Message f =
+     | Feedback.Message(a,b,c,d) -> f fb.Feedback.route fb.Feedback.span_id fb.Feedback.doc_id a b c d
+     | _ -> ())
+ [%%endif]
++(* Redirect swaps Topfmt's formatters for its command, which coqc's console
++   prints to: a message is written there, as coqc would, and kept (true)
++   when it is a warning or an error *)
++let redirected ~console lvl loc qf msg =
++  if !Topfmt.std_ft == console then true
++  else begin
++    if lvl <> Feedback.Error then Topfmt.std_logger ?pre_hdr:(Topfmt.pr_phase ?loc ()) ~qf lvl msg;
++    lvl = Feedback.Error || lvl = Feedback.Warning
++  end
++
+ let install_debug_feedback f =
+   feedback_add_feeder_on_Message (fun _route _span _doc lvl loc _qf m ->
+     match lvl, loc with
+diff --git a/language-server/dm/log.mli b/language-server/dm/log.mli
+index 8abada10..f72ec4a2 100644
+--- a/language-server/dm/log.mli
++++ b/language-server/dm/log.mli
+@@ -43,3 +43,5 @@ val feedback_add_feeder_on_Message : (Feedback.route_id -> Stateid.t -> Feedback
+ [%%else]
+ val feedback_add_feeder_on_Message : (Feedback.route_id -> Stateid.t  -> Feedback.doc_id -> Feedback.level -> Loc.t option -> Quickfix.t list -> Pp.t -> unit) -> int
+ [%%endif]
++
++val redirected : console:Format.formatter -> Feedback.level -> Loc.t option -> Quickfix.t list -> Pp.t -> bool
+diff --git a/language-server/dm/queryManager.ml b/language-server/dm/queryManager.ml
+index 54601c93..0a753633 100644
+--- a/language-server/dm/queryManager.ml
++++ b/language-server/dm/queryManager.ml
+@@ -298,8 +298,10 @@ let run ~printing ~vs ~command =
+     Protocol.PrintingOptions.apply printing;
+     let st = Vernacstate.freeze_full_state () in
+     let output = ref [] in
+-    let feeder = Log.feedback_add_feeder_on_Message (fun _route _span doc lvl _loc _qf msg ->
+-      if doc = query_doc_id && lvl <> Feedback.Debug then output := (lvl, msg) :: !output) in
++    let console = !Topfmt.std_ft in
++    let feeder = Log.feedback_add_feeder_on_Message (fun _route _span doc lvl loc qf msg ->
++      if doc = query_doc_id && lvl <> Feedback.Debug && Log.redirected ~console lvl loc qf msg then
++        output := (lvl, msg) :: !output) in
+     Feedback.set_id_for_feedback query_doc_id Stateid.dummy;
+     Fun.protect ~finally:(fun () -> Feedback.del_feeder feeder) (fun () ->
+       ignore (Vernacinterp.interp_entry ~st entry));
