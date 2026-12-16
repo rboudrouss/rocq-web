@@ -1,9 +1,9 @@
-// Rocq's worker (coq-lsp's server, lib/lsp.ts) for the page: started, and
+// Rocq's worker (vsrocq's server, lib/lsp.ts) for the page: started, and
 // again on Restart; the user's files copied to its file system
 // (/workspace, for Load, Extraction and the project files), each workspace
-// registered as a workspace folder of coq-lsp with its project file, read
-// again when it changes; its status, the libraries' files it downloads, the
-// opam packages of the build.
+// with its project file, its documents opened again when it changes; its
+// status, the libraries' files it downloads, the opam packages of the
+// build.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LspClient } from "../lib/lsp";
 import { Project } from "../lib/project";
@@ -39,7 +39,7 @@ export function useRocqSession({ build, ws, log }: { build: string; ws: Workspac
   const checkOnRequest = useRef(false);
   const wsRef = useRef(ws);
   wsRef.current = ws;
-  // the workspaces registered in coq-lsp, with the text of their project
+  // the workspaces, with the text of their project as Rocq read it
   const registered = useRef(new Map<string, string>());
   // The project files written to the worker (an edit is written once
   // saved): Rocq reads those
@@ -54,7 +54,7 @@ export function useRocqSession({ build, ws, log }: { build: string; ws: Workspac
 
   // The generated project files in the worker (those the user did not
   // write: a _CoqProject of the user's without the generated _RocqProject
-  // next to it, which coq-lsp would read first)
+  // next to it, which vsrocq would read first)
   const writeGenerated = useCallback((c: LspClient, dirs: string[]) => {
     const { files, workspaces } = wsRef.current.current.current;
     return Promise.all(
@@ -67,10 +67,8 @@ export function useRocqSession({ build, ws, log }: { build: string; ws: Workspac
     );
   }, [readWritten]);
 
-  // The workspaces of coq-lsp made those of the files (after a change of
-  // the workspaces or of a project file): those whose project changed
-  // removed and added again (the root's: all of them, as coq-lsp searches
-  // them from the last added, the root last)
+  // The project files written again after a change of the workspaces or of
+  // a project file (vsrocq reads a document's when it opens it)
   const syncTimer = useRef<number | undefined>(undefined);
   // (done when the last change is: documents are opened after it)
   const synced = useRef<{ promise: Promise<void>; done: () => void } | null>(null);
@@ -100,18 +98,7 @@ export function useRocqSession({ build, ws, log }: { build: string; ws: Workspac
       const removed = [...have.keys()].filter((d) => !want.has(d));
       if (changed.length === 0 && removed.length === 0) return;
       await writeGenerated(c, changed);
-      if (changed.includes(root) || removed.length) {
-        c.changeWorkspaces([], [...have.keys()].map(workerDir));
-        c.changeWorkspaces([workerDir(root)], []);
-        c.changeWorkspaces([...want.keys()].filter((d) => d !== root).map(workerDir), []);
-      } else
-        for (const d of changed) {
-          if (have.has(d)) c.changeWorkspaces([], [workerDir(d)]);
-          c.changeWorkspaces([workerDir(d)], []);
-        }
       registered.current = want;
-      // (coq-lsp's caches keep the states of the former load paths)
-      c.notify("coq/trimCaches", {});
       project.current?.forget();
       log(`workspaces read again: ${[...changed, ...removed].map((d) => d || "(root)").join(", ")}`);
       events.current.workspacesChanged?.();
@@ -154,7 +141,6 @@ export function useRocqSession({ build, ws, log }: { build: string; ws: Workspac
         progress: (u, rs) => events.current.progress?.(u, rs),
         log,
       },
-      { channel: build === "compat" },
     );
     client.current = c;
     ready.current = false;
@@ -178,7 +164,7 @@ export function useRocqSession({ build, ws, log }: { build: string; ws: Workspac
     w.setMirror({ write, workspacesChanged: syncWorkspaces });
     (window as unknown as { rocq: LspClient }).rocq = c;
     const t0 = performance.now();
-    c.initialize(checkOnRequest.current, dirs.map(workerDir)).then(() => {
+    c.initialize(checkOnRequest.current).then(() => {
       log(`server ready in ${Math.round(performance.now() - t0)} ms`);
       ready.current = true;
       // (busy once it checks a file)
@@ -204,7 +190,7 @@ export function useRocqSession({ build, ws, log }: { build: string; ws: Workspac
     setGeneration((g) => g + 1);
   }, []);
 
-  // The workspace a file is in (its folder of coq-lsp)
+  // The workspace a file is in
   const workspaceOfFile = useCallback((path: string) => workspaceOf(path, wsRef.current.current.current.workspaces), []);
 
   return {

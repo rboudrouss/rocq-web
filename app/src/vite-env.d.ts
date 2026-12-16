@@ -5,6 +5,6 @@ declare const __ROCQ_WEB_BUILD__: {
   commit: string | null;
   date: string | null;
   built: string | null;
-  coqLsp: { repository: string; commit: string } | null;
+  vsrocq: { repository: string; version: string } | null;
   patches: string[];
 };

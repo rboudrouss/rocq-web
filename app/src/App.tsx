@@ -208,13 +208,12 @@ export function App() {
     const path = file?.startsWith(inWorkspace) ? file.slice(inWorkspace.length) : file?.replace(/^(\.\/)+/, "");
     return path && doc.produced.some(([p]) => p === path) ? path : null;
   };
-  const at = doc.goals?.now?.position;
+  const range = doc.goals?.now?.range;
   const sentence = useMemo(() => {
-    if (!at) return "";
+    if (!range) return "";
     const text = ws.read(active);
-    const s = sentences(text).filter((s) => s.start <= offsetAt(text, at)).pop();
-    return s ? text.slice(s.start, s.end) : "";
-  }, [at, active, ws]);
+    return text.slice(offsetAt(text, range.start), offsetAt(text, range.end));
+  }, [range, active, ws]);
   const goals = (
     <div className="goals" data-testid="goals">
       <Goals

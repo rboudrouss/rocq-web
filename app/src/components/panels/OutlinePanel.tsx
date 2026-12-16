@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { DocumentSymbol, Range } from "../../lib/lsp";
 
-// Outline: coq-lsp's document symbols
+// Outline: vsrocq's document symbols
 
 const kinds: Record<number, string> = { 2: "module", 5: "class", 6: "method", 12: "function", 13: "variable", 23: "struct" };
 

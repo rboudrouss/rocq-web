@@ -112,12 +112,12 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
   const callbacks = useRef(props);
   callbacks.current = props;
 
-  // coq-lsp's completions: identifiers, and after a backslash unicode
+  // vsrocq's completions: identifiers, and after a backslash unicode
   // symbols (\to), with their edit
   const complete = async (ctx: CompletionContext): Promise<CompletionResult | null> => {
     const word = ctx.matchBefore(/\\?[A-Za-z0-9_'.]*/);
     if (!word || (word.from === word.to && !ctx.explicit)) return null;
-    // coq-lsp gives unicode symbols at the position following the backslash
+    // unicode symbols are given at the position following the backslash
     const at = ctx.state.doc.sliceString(word.from, word.from + 1) === "\\" ? word.from + 1 : ctx.pos;
     const items = (await callbacks.current.complete?.(position(ctx.state.doc, at))) ?? [];
     if (items.length === 0) return null;

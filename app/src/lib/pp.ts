@@ -1,5 +1,4 @@
-// Rocq's pretty-printing documents (Pp.t, as coq-lsp's pp_format "Pp"
-// gives them): their text, their words, and those one adds to another
+// Rocq's pretty-printing documents (Pp.t, as lib/lsp.ts gives them): their text, their words, and those one adds to another
 // (their layout: components/goals/Pp.tsx).
 
 export type Pp =

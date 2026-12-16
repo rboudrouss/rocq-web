@@ -5,8 +5,7 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { type Connect, defineConfig, type Plugin } from "vite";
 
-// Cross-origin isolation, for the SharedArrayBuffer through which the page
-// interrupts Rocq (src/lsp.ts); CORP, for the page embedded in a cross-origin
+// Cross-origin isolation, for the threads of Rocq's worker; CORP, for the page embedded in a cross-origin
 // isolated one
 const headers = {
   "Cross-Origin-Opener-Policy": "same-origin",
@@ -66,7 +65,7 @@ function csp(): Plugin {
 
 // What the About panel shows of the build: rocq-web's commit, the commit of
 // the last full build of the programs (out/.built-commit, written by the
-// deploy workflow), coq-lsp's commit and the patches applied to it
+// deploy workflow), vsrocq's version and the patches applied to it
 function buildInfo() {
   const git = (...args: string[]) => {
     try {
@@ -82,17 +81,17 @@ function buildInfo() {
       return null;
     }
   };
-  const recipe = read("emcc-recipes/coq-lsp/recipe.sh") ?? "";
-  const source = /^SOURCE=url:(https:\/\/github\.com\/[^/]+\/[^/]+)\/archive\/([0-9a-f]+)\.tar\.gz$/m.exec(recipe);
+  const recipe = read("emcc-recipes/vsrocq-language-server/recipe.sh") ?? "";
+  const source = /^SOURCE=url:(https:\/\/github\.com\/[^/]+\/[^/]+)\/archive\/refs\/tags\/v([^/]+)\.tar\.gz$/m.exec(recipe);
   let patches: string[] = [];
   try {
-    patches = readdirSync(join(root, "emcc-recipes/coq-lsp/patches")).filter((f) => f.endsWith(".patch")).sort();
+    patches = readdirSync(join(root, "emcc-recipes/vsrocq-language-server/patches")).filter((f) => f.endsWith(".patch")).sort();
   } catch {}
   return {
     commit: git("rev-parse", "HEAD"),
     date: git("log", "-1", "--format=%cI"),
     built: read("out/.built-commit"),
-    coqLsp: source ? { repository: source[1], commit: source[2] } : null,
+    vsrocq: source ? { repository: source[1], version: source[2] } : null,
     patches,
   };
 }

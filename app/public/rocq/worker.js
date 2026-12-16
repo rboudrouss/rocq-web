@@ -1,4 +1,4 @@
-// The Web Worker running Rocq (coq-lsp's server): the emscripten build of
+// The Web Worker running Rocq (vsrocq's server): the emscripten build of
 // make full (or compat), in ./full/ (or ./compat/), with its files.
 var build = new URL(self.location.href).searchParams.get("build") || "full";
 var base = new URL("./" + build + "/", self.location.href).href;

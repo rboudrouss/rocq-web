@@ -8,7 +8,7 @@ import { OutputLink } from "../ui/OutputLink";
 import { PpView } from "./Pp";
 
 // The panel's width in characters
-function useColumns() {
+export function useColumns() {
   const ref = useRef<HTMLDivElement>(null);
   const [columns, setColumns] = useState(60);
   useLayoutEffect(() => {

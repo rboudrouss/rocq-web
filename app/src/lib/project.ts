@@ -1,8 +1,8 @@
 // The files of the workspaces that a file requires, compiled to .vo before
-// it is checked: each one is opened in coq-lsp, saved (coq/saveVo writes
+// it is checked: each one is opened in vsrocq, saved (rocqWeb/saveVo writes
 // /workspace/PATH.vo, which the workspace's load path maps to its module)
-// and closed, its own dependencies first; then coq/workspace_update makes
-// coq-lsp check the documents again with them. The .vo are kept in the
+// and closed, its own dependencies first; then the open documents are
+// checked again with them. The .vo are kept in the
 // browser (lib/voCache.ts) by a key of what they were compiled from: the
 // libraries' version, the file's module, project and text, the files it
 // reads (Extra Dependency), the .vo of its dependencies; the next page load
@@ -81,7 +81,7 @@ export class Project {
     private workspaces: () => string[],
     private read: (name: string) => string,
     private log: (message: string) => void,
-    // the project file of a workspace as coq-lsp has it (its text)
+    // the project file of a workspace as Rocq read it (its text)
     private registered: (dir: string) => string | undefined,
   ) {}
 
@@ -137,7 +137,7 @@ export class Project {
   private keep = false;
 
   // What [name]'s .vo is compiled from (its module: its path and its
-  // workspace's project file, as coq-lsp has it)
+  // workspace's project file, as Rocq read it)
   private async key(name: string, text: string, read: string, deps: string[], project: string) {
     this.libraries ??= Promise.race([this.client.version, new Promise<string>((ok) => setTimeout(() => ok(""), 2000))]);
     const version = await this.libraries;
@@ -173,7 +173,7 @@ export class Project {
     this.client.open(uri, text, version);
     try {
       // (checked to its end first, when Rocq checks only on request)
-      await this.client.goals(uri, version, { line: text.split("\n").length + 1, character: 0 }, "After", "Str").catch(() => {});
+      await this.client.goals(uri, version, { line: text.split("\n").length + 1, character: 0 }).catch(() => {});
       await this.client.saveVo(uri, version);
     } catch (e) {
       this.built.delete(name);

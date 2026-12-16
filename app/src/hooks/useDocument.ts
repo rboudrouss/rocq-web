@@ -1,4 +1,4 @@
-// The file open in the editor as a document of coq-lsp: opened after the
+// The file open in the editor as a document of vsrocq: opened after the
 // files it requires are compiled (lib/project.ts), its changes, its
 // diagnostics, outline, goals (and before the sentence they follow),
 // checked step by step or as it changes, the moves to the next sentence or
@@ -81,24 +81,24 @@ export function useDocument({
     const step = stepRef.current;
     const to = checkedTo.current;
     if (step && to === 0) return setGoals(null);
-    // (step by step, on the last checked sentence's final dot: just after
-    // it, coq-lsp answers for what follows, without its messages)
-    const at = step ? positionAt(text, to - 1) : cursor.current;
+    // (after the sentence the cursor is in)
+    const at = step ? positionAt(text, to) : positionAt(text, upTo(sentences(text), offsetAt(text, cursor.current)));
     // (the answer for the point where it still is)
     const current = () =>
       v === version.current &&
       name === activeRef.current &&
       step === stepRef.current &&
       (step ? to === checkedTo.current : at === cursor.current);
+    // (before the sentence: at its start; asked first, Rocq's point ending
+    // where the goals are)
+    const s = sentenceAt(sentences(text), offsetAt(text, at) - 1);
+    const before = s ? c.goals(uri, v, positionAt(text, s.start)).catch(() => null) : Promise.resolve(null);
     c.goals(uri, v, at).then(
       async (now) => {
-        if (!current()) return;
-        // (before the sentence: at its start)
-        const s = sentenceAt(sentences(text), offsetAt(text, at));
-        const before = s ? await c.goals(uri, v, positionAt(text, s.start), "Prev").catch(() => null) : null;
-        if (current()) setGoals({ now, before });
+        const b = await before;
+        if (current()) setGoals({ now, before: b });
       },
-      (e: Error) => log(`goals: ${e.message}`),
+      (e: Error) => current() && log(`goals: ${e.message}`),
     );
   }, [client, ready, read, log]);
 
@@ -172,7 +172,7 @@ export function useDocument({
     async (name: string) => {
       const c = client.current;
       if (!c || !isRocq(name)) return;
-      // (in its workspace, once coq-lsp has it)
+      // (once its workspace's project file is written)
       await session.whenSynced();
       try {
         await project.current!.prepare(name);
@@ -187,7 +187,7 @@ export function useDocument({
     [client, project, read, log, session],
   );
 
-  // The document open in coq-lsp: [file, client]
+  // The document open in vsrocq: [file, client]
   const opened = useRef<{ name: string; client: unknown } | null>(null);
   useEffect(() => {
     const c = client.current;
@@ -225,8 +225,7 @@ export function useDocument({
       },
       progress: (u, rs) => {
         if (u !== workerUri(activeRef.current)) return;
-        // (step by step, coq-lsp gives the rest of the file, checked up to
-        // the point only)
+        // (step by step, checked up to the point only)
         if (stepRef.current) {
           const text = read(activeRef.current);
           const to = positionAt(text, checkedTo.current);
