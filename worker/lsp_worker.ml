@@ -1,4 +1,5 @@
-(* vsrocqtop's main, with Rocq's plugins as wasm side modules *)
+(* vsrocqtop's main, with Rocq's plugins as wasm side modules, and Rocq
+   checking in the main thread: only its deep recursions go on new stacks *)
 
 let log = Dm.Log.mk_log "top"
 
@@ -61,4 +62,5 @@ let () =
   Coqinit.init_runtime ~usage:(Args.usage ()) opts;
   Safe_typing.allow_delayed_constants := true;
   Loadpath.load_vos_libraries := true;
-  loop ()
+  ignore (Thread.create loop ());
+  Dm.ProverThread.run_jobs ()
