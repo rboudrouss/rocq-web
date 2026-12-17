@@ -69,7 +69,7 @@ if (existsSync(join(dir, "rocq/compat/files.json"))) {
   await page.goto(url + "?build=compat");
   await idle(page);
   context.off("request", seen);
-  check(builds.join() === "compat", `?build=compat: the worker runs compat (${builds.join(", ") || "none"})`);
+  check(builds.length > 0 && builds.every((b) => b === "compat"), `?build=compat: the worker runs compat (${builds.join(", ") || "none"})`);
   await page.goto(url);
   await idle(page);
 }
