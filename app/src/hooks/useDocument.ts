@@ -7,7 +7,7 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { EditorHandle } from "../components/editor/Editor";
 import { keyName, navKey } from "../lib/keys";
-import type { CompletionItem, Diagnostic, DocumentSymbol, GoalsResult, Position } from "../lib/lsp";
+import type { CompletionItem, Diagnostic, DocumentSymbol, GoalsResult, Position, ProofBlock } from "../lib/lsp";
 import { offsetAt, positionAt, type Sentence, sentenceAt, sentences } from "../lib/sentences";
 import { isProject, isRocq } from "../lib/storage";
 import { workerUri } from "../lib/workspaces";
@@ -45,6 +45,7 @@ export function useDocument({
   const [goals, setGoals] = useState<Goals | null>(null);
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
   const [symbols, setSymbols] = useState<DocumentSymbol[]>([]);
+  const [proofs, setProofs] = useState<ProofBlock[]>([]);
   // why the files the document requires were not compiled
   const [depError, setDepError] = useState<string | null>(null);
   // the files Rocq wrote in the workspace (Extraction...): [path, size]
@@ -155,6 +156,10 @@ export function useDocument({
       (s) => name === activeRef.current && setSymbols(s ?? []),
       () => {},
     );
+    c.proofs(workerUri(name)).then(
+      (p) => name === activeRef.current && setProofs(p),
+      () => {},
+    );
   }, [client, ready]);
 
   // (not Rocq's, nor the user's)
@@ -211,6 +216,7 @@ export function useDocument({
     setDiagnostics([]);
     diagnosticsRef.current = [];
     setSymbols([]);
+    setProofs([]);
     cursor.current = { line: 0, character: 0 };
     checkedTo.current = 0;
     setStopped(null);
@@ -436,6 +442,7 @@ export function useDocument({
     goals,
     diagnostics,
     symbols,
+    proofs,
     depError,
     produced,
     listProduced,

@@ -95,6 +95,9 @@ kbd { font-family: ui-monospace, monospace; font-size: 0.8rem; }
 }
 .outline li button:hover, .modules li button:hover, .problems li button:hover { background: #eef1f6; }
 .kind { color: #7a5fbf; font-size: 0.75rem; }
+.proof-mark { font-size: 0.75rem; color: #b26a00; }
+.proof-mark.proof-error { color: #c62828; }
+.proofs-summary { margin: 0 0 0.4rem; font-size: 0.8rem; }
 
 .packages details { border-bottom: 1px solid #eee; padding: 0.3rem 0; }
 .packages summary { cursor: pointer; font-size: 0.85rem; }
@@ -228,6 +231,8 @@ button.info:hover, button.info[aria-expanded="true"] { color: #3b6fd8; }
   .segmented button[aria-pressed="true"] { background: #3b6fd8; }
   .share-warning { background: #3a321c; }
   .kind { color: #c19ae6; }
+  .proof-mark { color: #e5b567; }
+  .proof-mark.proof-error { color: #ff7b7b; }
   .diff-added { background: #24502b; }
   .hyp.diff-new { background: #1e3a24; }
   .pp-constr-keyword { color: #c678dd; }

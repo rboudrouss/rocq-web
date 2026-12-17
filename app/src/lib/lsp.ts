@@ -36,6 +36,16 @@ export type DocumentSymbol = {
   selectionRange?: Range;
   children?: DocumentSymbol[];
 };
+// prover/documentProofs: a proof's end (qedType: Opaque for Qed, Axiom for
+// Admitted, Drop for Abort; none while unfinished), its steps' errors,
+// whether Rocq checked all of it
+export type ProofBlock = {
+  statement: { statement: string; range: Range };
+  range: Range;
+  steps: { tactic: string; range: Range; checkingError?: unknown }[];
+  qedType?: string | null;
+  fullyChecked: boolean;
+};
 // rocqWeb/runAtPoint: the messages of a command run at a point, with
 // their severity (1: error...)
 export type RunResult = { messages: [number, Text][] };
@@ -330,6 +340,10 @@ export class LspClient {
 
   symbols(uri: string) {
     return this.request<DocumentSymbol[] | null>("textDocument/documentSymbol", { textDocument: { uri } });
+  }
+
+  async proofs(uri: string) {
+    return (await this.request<{ proofs: ProofBlock[] }>("prover/documentProofs", { textDocument: { uri } })).proofs;
   }
 
   definition(uri: string, position: Position) {

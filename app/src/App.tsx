@@ -300,7 +300,7 @@ export function App() {
             />
           </div>
           <div className="sidebar" hidden={shown !== "outline"}>
-            <OutlinePanel symbols={doc.symbols} goTo={closing(nav.goTo)} />
+            <OutlinePanel symbols={doc.symbols} proofs={doc.proofs} goTo={closing(nav.goTo)} />
           </div>
           <div className="sidebar" hidden={shown !== "search"}>
             <LibrarySearchPanel

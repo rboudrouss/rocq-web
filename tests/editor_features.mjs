@@ -1,5 +1,6 @@
 // What the editor takes from vsrocq (headless Chromium, as tests/browser.mjs):
-// Rocq's quick fixes; the occurrences of the word at the cursor.
+// Rocq's quick fixes; the occurrences of the word at the cursor; the proofs
+// not done marked in the outline.
 //   node tests/editor_features.mjs
 import { launch } from "./launch.mjs";
 
@@ -49,6 +50,29 @@ await page.evaluate(() => {
 await page.waitForTimeout(300);
 const marked = await page.locator(".cm-selectionMatch").allTextContents();
 check(marked.length === 2 && marked.every((w) => w === "plus"), `the occurrences of plus: ${JSON.stringify(marked)}`);
+
+const proofs = `Lemma done : True. Proof. exact I. Qed.
+Lemma later : True. Proof. Admitted.
+Lemma wrong : False. Proof. exact I. Qed.
+Lemma open_ : True. Proof. idtac.
+`;
+const outline = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+await outline.addInitScript((t) => {
+  localStorage.clear();
+  localStorage.setItem("rocq-web:scratch.v", t);
+  localStorage.setItem("rocq-web:check", "all");
+  localStorage.setItem("rocq-web:panel", JSON.stringify("outline"));
+}, proofs);
+await outline.goto(url);
+await outline.waitForSelector(".proofs-summary", { timeout: 120000 }).catch(() => {});
+const marks = Object.fromEntries(
+  await outline.locator(".outline li").evaluateAll((ls) => ls.map((l) => [l.textContent.split(" ").filter(Boolean)[1], l.querySelector(".proof-mark")?.textContent.trim() ?? null])),
+);
+check(
+  marks.done === null && marks.later === "admitted" && marks.wrong === "error" && marks.open_ === "unfinished",
+  `the proofs marked: ${JSON.stringify(marks)}`,
+);
+check((await outline.locator(".proofs-summary").textContent().catch(() => "")).includes("1 admitted"), "the summary");
 
 await browser.close();
 console.log(failed ? `${failed} failed` : "0 failed");
