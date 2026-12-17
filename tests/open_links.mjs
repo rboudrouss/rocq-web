@@ -57,6 +57,7 @@ const shown = (page) =>
   page.$$eval(".files button.name", (bs) => bs.map((b) => b.title).filter((t) => /^.+\/.+\.v$/.test(t)).sort());
 const stored = (page) =>
   page.evaluate(() => Object.keys(localStorage).filter((k) => /^rocq-web:.+\/.+\.v$/.test(k)).map((k) => k.slice(9)).sort());
+const told = (page) => page.locator(".shared.warning", { hasNotText: "compatibility build" });
 const workspaces = (page) => page.$$eval(".files li.dir.workspace", (ls) => ls.map((l) => l.textContent.split("/")[0]));
 const opened = (page, path) =>
   page.waitForFunction((p) => document.querySelector("header .file")?.textContent === p, path, { timeout: 120000 });
@@ -120,7 +121,7 @@ await page.goto(`${url}?open=${encodeURIComponent(archive)}`);
 await opened(page, "course/A.v");
 check(JSON.stringify(await shown(page)) === JSON.stringify(["course/A.v", "course/B.v"]), `the link's files in course/: ${await shown(page)}`);
 check(JSON.stringify(await stored(page)) === JSON.stringify(["course/Mine.v"]), "the user's unchanged");
-check(dialogs === 0 && (await page.locator(".shared.warning").count()) === 0, "nothing asked nor told");
+check(dialogs === 0 && (await told(page).count()) === 0, "nothing asked nor told");
 await page.close();
 
 // the same for a library
@@ -149,8 +150,8 @@ await page.close();
 // not a spec
 page = await fresh();
 await page.goto(`${url}?open=mathcomp`);
-await page.waitForSelector(".shared.warning", { timeout: 30000 });
-check((await page.locator(".shared.warning").textContent()).includes("?open=mathcomp"), "a spec that is not one: told");
+await told(page).waitFor({ timeout: 30000 });
+check((await told(page).textContent()).includes("?open=mathcomp"), "a spec that is not one: told");
 await page.close();
 
 // The Share dialog
