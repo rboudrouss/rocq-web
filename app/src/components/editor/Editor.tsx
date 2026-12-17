@@ -2,7 +2,7 @@
 // and the part being checked.
 import { autocompletion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { codeFolding, defaultHighlightStyle, foldGutter, foldKeymap, foldService, syntaxHighlighting } from "@codemirror/language";
 import { type Diagnostic as CmDiagnostic, lintGutter, setDiagnostics } from "@codemirror/lint";
 import { Compartment, EditorState, StateEffect, StateField, type Text } from "@codemirror/state";
 import { highlightSelectionMatches } from "@codemirror/search";
@@ -24,6 +24,8 @@ export type EditorHandle = {
   setProcessing: (r: Range[]) => void;
   // The text checked, up to [p] (null: not shown)
   setChecked: (p: Position | null) => void;
+  // What can be folded (sections, modules, proofs)
+  setFolds: (r: Range[]) => void;
   // Selects a range (its start when [r] is a position) and shows it (in
   // the middle of the editor, or scrolled just enough: center false)
   goTo: (r: Range | Position, center?: boolean) => void;
@@ -99,6 +101,24 @@ const checked = StateField.define({
     return deco;
   },
   provide: (f) => EditorView.decorations.from(f),
+});
+
+// [from, to): folded from the end of from's line
+const setFoldsEffect = StateEffect.define<Range[]>();
+const folds = StateField.define<[number, number][]>({
+  create: () => [],
+  update(fs, tr) {
+    fs = tr.docChanged ? fs.map(([a, b]) => [tr.changes.mapPos(a), tr.changes.mapPos(b)]) : fs;
+    for (const e of tr.effects)
+      if (e.is(setFoldsEffect)) fs = e.value.map((r) => [offset(tr.state.doc, r.start), offset(tr.state.doc, r.end)]);
+    return fs;
+  },
+});
+const foldable = foldService.of((state, lineStart, lineEnd) => {
+  let found: { from: number; to: number } | null = null;
+  for (const [a, b] of state.field(folds))
+    if (a >= lineStart && a <= lineEnd && b > lineEnd && (!found || b > found.to)) found = { from: lineEnd, to: b };
+  return found;
 });
 
 const position = (doc: Text, pos: number): Position => {
@@ -178,6 +198,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
             },
             ...defaultKeymap,
             ...historyKeymap,
+            ...foldKeymap,
           ]),
           EditorView.domEventHandlers({
             mousedown: (e, v) => {
@@ -194,6 +215,10 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
           themed.of(colors(theme())),
           callbacks.current.plain ? [] : rocq,
           lintGutter(),
+          folds,
+          foldable,
+          codeFolding(),
+          foldGutter({ foldingChanged: (u) => u.transactions.some((t) => t.effects.some((e) => e.is(setFoldsEffect))) }),
           // (the part being checked shown over the part checked: inside it)
           processing,
           checked,
@@ -273,6 +298,9 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
     },
     setChecked(p) {
       view.current?.dispatch({ effects: setCheckedEffect.of(p) });
+    },
+    setFolds(r) {
+      view.current?.dispatch({ effects: setFoldsEffect.of(r) });
     },
     goTo(r, center = true) {
       const v = view.current;

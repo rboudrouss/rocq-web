@@ -344,6 +344,17 @@ export class LspClient {
     return this.request<DocumentSymbol[] | null>("textDocument/documentSymbol", { textDocument: { uri } });
   }
 
+  async foldingRanges(uri: string): Promise<Range[]> {
+    const r = await this.request<{ startLine: number; startCharacter?: number; endLine: number; endCharacter?: number }[] | null>(
+      "textDocument/foldingRange",
+      { textDocument: { uri } },
+    );
+    return (r ?? []).map((f) => ({
+      start: { line: f.startLine, character: f.startCharacter ?? 0 },
+      end: { line: f.endLine, character: f.endCharacter ?? 0 },
+    }));
+  }
+
   async proofs(uri: string) {
     return (await this.request<{ proofs: ProofBlock[] }>("prover/documentProofs", { textDocument: { uri } })).proofs;
   }

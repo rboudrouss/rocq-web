@@ -167,11 +167,15 @@ export function useDocument({
       (s) => name === activeRef.current && setSymbols(s ?? []),
       () => {},
     );
+    c.foldingRanges(workerUri(name)).then(
+      (f) => name === activeRef.current && editor.current?.setFolds(f),
+      () => {},
+    );
     c.proofs(workerUri(name)).then(
       (p) => name === activeRef.current && setProofs(p),
       () => {},
     );
-  }, [client, ready]);
+  }, [client, ready, editor]);
 
   // (not Rocq's, nor the user's)
   const listProduced = useCallback(() => {

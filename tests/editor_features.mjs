@@ -1,7 +1,7 @@
 // What the editor takes from vsrocq (headless Chromium, as tests/browser.mjs):
 // Rocq's quick fixes; the occurrences of the word at the cursor; the proofs
 // not done marked in the outline; the hypotheses' types on hover; Rocq's
-// Printing flags in the goals panel, kept after a reload.
+// Printing flags in the goals panel, kept after a reload; folding.
 //   node tests/editor_features.mjs
 import { launch } from "./launch.mjs";
 
@@ -52,7 +52,10 @@ await page.waitForTimeout(300);
 const marked = await page.locator(".cm-selectionMatch").allTextContents();
 check(marked.length === 2 && marked.every((w) => w === "plus"), `the occurrences of plus: ${JSON.stringify(marked)}`);
 
-const proofs = `Lemma done : True. Proof. exact I. Qed.
+const proofs = `Lemma done : True.
+Proof.
+  exact I.
+Qed.
 Lemma later : True. Proof. Admitted.
 Lemma wrong : False. Proof. exact I. Qed.
 Lemma open_ : True. Proof. idtac.
@@ -66,6 +69,13 @@ await outline.addInitScript((t) => {
 }, proofs);
 await outline.goto(url);
 await outline.waitForSelector(".proofs-summary", { timeout: 120000 }).catch(() => {});
+await outline.waitForSelector(".cm-foldGutter span[title=\"Fold line\"]", { timeout: 30000 }).catch(() => {});
+const foldable = await outline.locator(".cm-foldGutter span[title=\"Fold line\"]").count();
+check(foldable >= 1, `${foldable} foldable`);
+const lines = await outline.locator(".cm-line").count();
+await outline.locator(".cm-foldGutter span[title=\"Fold line\"]").first().click();
+await outline.waitForTimeout(300);
+check((await outline.locator(".cm-foldPlaceholder").count()) === 1 && (await outline.locator(".cm-line").count()) < lines, "a fold");
 const marks = Object.fromEntries(
   await outline.locator(".outline li").evaluateAll((ls) => ls.map((l) => [l.textContent.split(" ").filter(Boolean)[1], l.querySelector(".proof-mark")?.textContent.trim() ?? null])),
 );
