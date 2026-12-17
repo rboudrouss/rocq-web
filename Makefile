@@ -94,6 +94,9 @@ else ifeq ($(BUILD),compat)
 PLUGIN := $(if $(NO_TAIL_CALLS),--no-tail-calls)
 LINK := $(THREADS) --cps-stack $(PLUGIN) --stack-size $(or $(STACK),64MB) --emcc-flag -sSTACK_OVERFLOW_CHECK=2 --emcc-flag -sMAXIMUM_MEMORY=4GB
 export EMCC_CFLAGS += -sMEMORY64=2
+# emscripten indexes its heap with signed shifts under MEMORY64=2 (it sets
+# CAN_ADDRESS_2GB only without MEMORY64), wrong past 2 GB
+UNSIGNED_SHIFTS = perl -pi -e 's/(?<!>)>>([123])(?![0-9])/>>>$$1/g'
 else
 $(error BUILD: full or compat)
 endif
@@ -126,12 +129,14 @@ build:
 # (--node-fs). The tests compare it with native Rocq.
 $(OUT)/rocq_web.js: FORCE
 	$(OCAML_EMCC) $(TARGET) build $@ --exe worker/rocq_web $(LINK) --node-fs
+	$(if $(UNSIGNED_SHIFTS),$(UNSIGNED_SHIFTS) $@)
 
 # vsrocq's server under node. The tests use it, and it is the main program
 # the plugins are linked against (--main below).
 $(OUT)/lsp_worker.js: FORCE
 	$(OCAML_EMCC) $(TARGET) build $@ --exe worker/lsp_worker $(LINK) --node-fs \
 	  -- --pre-js web/rocq-web-io.js
+	$(if $(UNSIGNED_SHIFTS),$(UNSIGNED_SHIFTS) $@)
 
 # The same for a Web Worker, with its messages (web/rocq-web-io.js) and
 # Rocq's files in emscripten's file system, fetched from the site
@@ -139,6 +144,7 @@ $(OUT)/lsp_worker.js: FORCE
 $(OUT)/web/lsp_worker.js: FORCE
 	$(OCAML_EMCC) $(TARGET) build $@ --exe worker/lsp_worker $(LINK) \
 	  -- --pre-js web/rocq-web-io.js --pre-js web/rocq-web-fs.js -sENVIRONMENT=web,worker -sFORCE_FILESYSTEM=1
+	$(if $(UNSIGNED_SHIFTS),$(UNSIGNED_SHIFTS) $@)
 
 ### The plugins, side modules named after their findlib package, in
 ### $(OUT)/plugins/. They are the plugins the switch's libraries declare
