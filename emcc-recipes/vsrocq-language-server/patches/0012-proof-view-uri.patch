@@ -1,0 +1,49 @@
+prover/proofView names its document (uri): rocq-web asks for the goals of
+documents it does not show, so a view for another document can arrive
+while it waits.
+
+diff --git a/language-server/dm/checkingManager.ml b/language-server/dm/checkingManager.ml
+index a92dc834..9acb0f18 100644
+--- a/language-server/dm/checkingManager.ml
++++ b/language-server/dm/checkingManager.ml
+@@ -663,13 +663,13 @@ let handle_event ~uri ~printing document st ev =
+         match pp_mode with Pp -> (get_messages document id, []) | String -> ([], get_string_messages document id)
+       in
+       let range = Document.range_of_id document id in
+-      let params = Notification.Server.ProofViewParams.{ proof; messages; pp_proof; pp_messages; range } in
++      let params = Notification.Server.ProofViewParams.{ uri; proof; messages; pp_proof; pp_messages; range } in
+       let notification = Notification.Server.ProofView params in
+       ([], make_handled_event ~notification ())
+   | SendProofView _ ->
+       let params =
+         Notification.Server.ProofViewParams.
+-          { proof = None; pp_proof = None; messages = []; pp_messages = []; range = Range.top () }
++          { uri; proof = None; pp_proof = None; messages = []; pp_messages = []; range = Range.top () }
+       in
+       let notification = Notification.Server.ProofView params in
+       ([], make_handled_event ~notification ())
+diff --git a/language-server/protocol/extProtocol.ml b/language-server/protocol/extProtocol.ml
+index 1f5ca815..acd738ba 100644
+--- a/language-server/protocol/extProtocol.ml
++++ b/language-server/protocol/extProtocol.ml
+@@ -117,6 +117,7 @@ module Notification = struct
+     module ProofViewParams = struct
+ 
+       type t = {
++        uri: DocumentUri.t;
+         range: Range.t;
+         proof: ProofState.t option;
+         messages: (DiagnosticSeverity.t * pp) list;
+diff --git a/language-server/tests/goals.ml b/language-server/tests/goals.ml
+index 30d8f8cc..5e27e007 100644
+--- a/language-server/tests/goals.ml
++++ b/language-server/tests/goals.ml
+@@ -33,7 +33,7 @@ let%test_unit "goals: encoding after replay from top" =
+   let proof = Stdlib.Option.get (DocumentManager.Internal.get_proof st None) in
+   let messages = DocumentManager.get_messages st (Option.value_exn @@ DocumentManager.Internal.observe_id st) in
+   (*added bogus values for the other code path (getting everything as strings)*)
+-  let _json = Protocol.ExtProtocol.Notification.Server.ProofViewParams.yojson_of_t { proof = Some proof; messages; pp_proof = None; pp_messages = []; range = Range.top() } in
++  let _json = Protocol.ExtProtocol.Notification.Server.ProofViewParams.yojson_of_t { uri = Lsp.Types.DocumentUri.of_path "/test.v"; proof = Some proof; messages; pp_proof = None; pp_messages = []; range = Range.top() } in
+   ()
+ 
+ let%test_unit "goals: proof is available after error" =
