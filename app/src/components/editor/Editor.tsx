@@ -245,12 +245,25 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
       const v = view.current;
       if (!v) return;
       const doc = v.state.doc;
-      const cm: CmDiagnostic[] = ds.map((d) => ({
-        from: offset(doc, d.range.start),
-        to: Math.max(offset(doc, d.range.end), offset(doc, d.range.start)),
-        severity: severities[d.severity] ?? "info",
-        message: d.message,
-      }));
+      const cm: CmDiagnostic[] = ds.map((d) => {
+        const from = offset(doc, d.range.start);
+        const fixes = d.code === "quickfix-replace" ? (d.data ?? []) : [];
+        return {
+          from,
+          to: Math.max(offset(doc, d.range.end), from),
+          severity: severities[d.severity] ?? "info",
+          message: d.message,
+          // (the fix's place from the diagnostic's, which follows the edits)
+          actions: fixes.map((f) => {
+            const start = offset(doc, f.range.start) - from;
+            const length = offset(doc, f.range.end) - offset(doc, f.range.start);
+            return {
+              name: `Replace with ${f.text}`,
+              apply: (v: EditorView, at: number) => v.dispatch({ changes: { from: at + start, to: at + start + length, insert: f.text } }),
+            };
+          }),
+        };
+      });
       v.dispatch(setDiagnostics(v.state, cm));
     },
     setProcessing(rs) {

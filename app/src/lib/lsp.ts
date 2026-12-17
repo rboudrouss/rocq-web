@@ -5,7 +5,9 @@ import { positionAt } from "./sentences";
 
 export type Position = { line: number; character: number };
 export type Range = { start: Position; end: Position };
-export type Diagnostic = { range: Range; severity: number; message: string };
+// (code "quickfix-replace": Rocq's fixes in data)
+export type Diagnostic = { range: Range; severity: number; message: string; code?: string; data?: QuickFix[] };
+export type QuickFix = { range: Range; text: string };
 
 // (texts: Rocq's documents, src/pp.tsx)
 export type Hyp = { names: string[]; def?: Text | null; ty: Text };
