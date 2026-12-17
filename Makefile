@@ -178,7 +178,7 @@ PLUGINS := $(foreach p,$(filter-out $(LINKED),$(NEEDED)),$(if $(filter-out fake.
 
 # A package's bytecode archive, in the sysroot or the switch, or built
 # below when opam installed it as native code only
-archive = $(call installed-or-byte,$(shell $(OCAMLFIND) query -predicates byte -format %d/%a $(1)))
+archive = $(call installed-or-byte,$(abspath $(shell $(OCAMLFIND) query -predicates byte -format %d/%a $(1))))
 installed-or-byte = $(if $(wildcard $(1)),$(1),_build/byte-plugins/$(SWITCH)/$(notdir $(patsubst %/,%,$(dir $(1))))/$(notdir $(1)))
 
 side-modules: $(PLUGINS:%=$(OUT)/plugins/%.wasm)
