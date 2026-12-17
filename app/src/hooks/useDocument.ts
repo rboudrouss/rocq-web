@@ -7,7 +7,8 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { EditorHandle } from "../components/editor/Editor";
 import { keyName, navKey } from "../lib/keys";
-import type { CompletionItem, Diagnostic, DocumentSymbol, GoalsResult, Position, ProofBlock } from "../lib/lsp";
+import type { CompletionItem, Diagnostic, DocumentSymbol, GoalsResult, Hover, Position, ProofBlock } from "../lib/lsp";
+import { flat } from "../lib/pp";
 import { offsetAt, positionAt, type Sentence, sentenceAt, sentences } from "../lib/sentences";
 import { isProject, isRocq } from "../lib/storage";
 import { workerUri } from "../lib/workspaces";
@@ -422,12 +423,37 @@ export function useDocument({
     [peek, askGoals],
   );
 
+  const goalsRef = useRef(goals);
+  goalsRef.current = goals;
+  const proofsRef = useRef(proofs);
+  proofsRef.current = proofs;
+  // A hypothesis of the goals shown, in the proof they are of (vsrocq knows
+  // only the global names)
+  const hypothesisAt = useCallback(
+    (p: Position): Hover | null => {
+      const now = goalsRef.current?.now;
+      if (!now?.range || !now.goals) return null;
+      const key = (q: Position) => q.line * 1e6 + q.character;
+      const proof = proofsRef.current.find((b) => key(b.statement.range.start) <= key(p) && key(p) <= key(b.range.end));
+      if (!proof || key(now.range.start) < key(proof.statement.range.start) || key(now.range.end) > key(proof.range.end)) return null;
+      const text = read(activeRef.current);
+      const o = offsetAt(text, p);
+      const head = /[\w']*$/.exec(text.slice(0, o))![0];
+      const name = head + /^[\w']*/.exec(text.slice(o))![0];
+      if (!name) return null;
+      for (const g of now.goals.goals)
+        for (const h of g.hyps)
+          if (h.names.includes(name)) return { contents: `${name}${h.def ? ` := ${flat(h.def)}` : ""} : ${flat(h.ty)}` };
+      return null;
+    },
+    [read],
+  );
   const hover = useCallback(
-    (p: Position) =>
-      ready.current && client.current && isRocq(activeRef.current)
-        ? client.current.hover(workerUri(activeRef.current), p)
-        : Promise.resolve(null),
-    [client, ready],
+    async (p: Position) => {
+      if (!ready.current || !client.current || !isRocq(activeRef.current)) return null;
+      return hypothesisAt(p) ?? client.current.hover(workerUri(activeRef.current), p);
+    },
+    [client, ready, hypothesisAt],
   );
   const complete = useCallback(
     async (p: Position): Promise<CompletionItem[]> => {

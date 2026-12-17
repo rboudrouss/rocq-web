@@ -1,6 +1,6 @@
 // What the editor takes from vsrocq (headless Chromium, as tests/browser.mjs):
 // Rocq's quick fixes; the occurrences of the word at the cursor; the proofs
-// not done marked in the outline.
+// not done marked in the outline; the hypotheses' types on hover.
 //   node tests/editor_features.mjs
 import { launch } from "./launch.mjs";
 
@@ -73,6 +73,46 @@ check(
   `the proofs marked: ${JSON.stringify(marks)}`,
 );
 check((await outline.locator(".proofs-summary").textContent().catch(() => "")).includes("1 admitted"), "the summary");
+
+const lemma = `Lemma l (n m : nat) (H : n = m) : n + 0 = m.
+Proof.
+  rewrite H.
+  symmetry. apply plus_n_O.
+Qed.
+`;
+const hyps = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+await hyps.addInitScript((t) => {
+  localStorage.clear();
+  localStorage.setItem("rocq-web:scratch.v", t);
+  localStorage.setItem("rocq-web:check", "all");
+}, lemma);
+await hyps.goto(url);
+await hyps.waitForSelector('.status[data-status="Idle"]', { timeout: 120000 });
+await hyps.locator(".cm-line").nth(2).click();
+await hyps.keyboard.press("End");
+await hyps.waitForSelector('[data-testid="goals"] .hyp', { timeout: 30000 });
+await hyps.waitForTimeout(1000);
+const hoverAt = async (word, nth = 0) => {
+  const xy = await hyps.evaluate(
+    ([w, k]) => {
+      const v = window.rocqView;
+      const t = v.state.doc.toString();
+      let at = -1;
+      for (let i = 0; i <= k; i++) at = t.indexOf(w, at + 1);
+      const c = v.coordsAtPos(at + 1);
+      return { x: c.left + 1, y: (c.top + c.bottom) / 2 };
+    },
+    [word, nth],
+  );
+  await hyps.mouse.move(0, 0);
+  await hyps.mouse.move(xy.x, xy.y);
+  await hyps.waitForTimeout(1500);
+  return (await hyps.locator(".cm-tooltip-hover").textContent().catch(() => "")) ?? "";
+};
+const h = await hoverAt("H.");
+check(h.includes("H : n = m"), `H's type on hover: ${JSON.stringify(h)}`);
+const add = await hoverAt("plus_n_O");
+check(add.includes("n = n + 0"), `a global still vsrocq's: ${JSON.stringify(add.slice(0, 60))}`);
 
 await browser.close();
 console.log(failed ? `${failed} failed` : "0 failed");
