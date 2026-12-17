@@ -46,6 +46,8 @@ export type ProofBlock = {
   qedType?: string | null;
   fullyChecked: boolean;
 };
+// A Printing flag at a point (overridden: set by the user for the document)
+export type PrintingOption = { name: string; value: boolean; overridden: boolean };
 // rocqWeb/runAtPoint: the messages of a command run at a point, with
 // their severity (1: error...)
 export type RunResult = { messages: [number, Text][] };
@@ -344,6 +346,19 @@ export class LspClient {
 
   async proofs(uri: string) {
     return (await this.request<{ proofs: ProofBlock[] }>("prover/documentProofs", { textDocument: { uri } })).proofs;
+  }
+
+  async printingOptions(uri: string, version: number, position: Position) {
+    return (await this.request<{ options: PrintingOption[] }>("prover/printingOptions", { textDocument: { uri, version }, position })).options;
+  }
+
+  // (the goals, queries and hovers of the document printed with it)
+  setPrintingOption(uri: string, name: string, value: boolean) {
+    return this.request<null>("prover/setPrintingOption", { textDocument: { uri }, name, value });
+  }
+
+  resetPrintingOptions(uri: string) {
+    return this.request<null>("prover/resetPrintingOptions", { textDocument: { uri } });
   }
 
   definition(uri: string, position: Position) {

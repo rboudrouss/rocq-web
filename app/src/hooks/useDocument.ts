@@ -60,6 +60,16 @@ export function useDocument({
   const [stopped, setStopped] = useState<string | null>(null);
   session.checkOnRequest.current = stepByStep;
   // (off by default, as in RocqIDE)
+  // The Printing flags set by the user, for every document
+  const [printing, setPrintingState] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("rocq-web:printing") ?? "{}");
+    } catch {
+      return {};
+    }
+  });
+  const printingRef = useRef(printing);
+  printingRef.current = printing;
   const [diffs, setDiffsState] = useState(() => localStorage.getItem("rocq-web:diffs") === "1");
   const wantBefore = useRef(false);
   wantBefore.current = diffs || peek;
@@ -197,6 +207,8 @@ export function useDocument({
       }
       if (name !== activeRef.current || c !== client.current) return;
       c.open(workerUri(name), read(name), ++version.current);
+      for (const [flag, value] of Object.entries(printingRef.current))
+        c.setPrintingOption(workerUri(name), flag, value).catch((e: Error) => log(`${flag}: ${e.message}`));
     },
     [client, project, read, log, session],
   );
@@ -413,6 +425,33 @@ export function useDocument({
     [client, ready, read, editor, checkUpTo],
   );
 
+  const printingOptions = useCallback(async () => {
+    const c = client.current;
+    if (!c || !ready.current || !isRocq(activeRef.current)) return [];
+    return c.printingOptions(workerUri(activeRef.current), version.current, cursor.current).catch(() => []);
+  }, [client, ready]);
+  // The flags set (those left out: as the document sets them)
+  const setPrinting = useCallback(
+    async (next: Record<string, boolean>) => {
+      const old = printingRef.current;
+      printingRef.current = next;
+      setPrintingState(next);
+      localStorage.setItem("rocq-web:printing", JSON.stringify(next));
+      const c = client.current;
+      if (!c || !ready.current || !isRocq(activeRef.current)) return;
+      const uri = workerUri(activeRef.current);
+      const dropped = Object.keys(old).some((f) => !(f in next));
+      try {
+        if (dropped) await c.resetPrintingOptions(uri);
+        for (const [f, v] of Object.entries(next)) if (dropped || old[f] !== v) await c.setPrintingOption(uri, f, v);
+      } catch (e) {
+        log((e as Error).message);
+      }
+      askGoals();
+    },
+    [client, ready, askGoals, log],
+  );
+
   const setDiffs = useCallback(
     (on: boolean) => {
       setDiffsState(on);
@@ -477,6 +516,9 @@ export function useDocument({
     stopped,
     diffs,
     setDiffs,
+    printing,
+    printingOptions,
+    setPrinting,
     move,
     onChange,
     onCursor,

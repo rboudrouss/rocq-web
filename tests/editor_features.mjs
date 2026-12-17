@@ -1,6 +1,7 @@
 // What the editor takes from vsrocq (headless Chromium, as tests/browser.mjs):
 // Rocq's quick fixes; the occurrences of the word at the cursor; the proofs
-// not done marked in the outline; the hypotheses' types on hover.
+// not done marked in the outline; the hypotheses' types on hover; Rocq's
+// Printing flags in the goals panel, kept after a reload.
 //   node tests/editor_features.mjs
 import { launch } from "./launch.mjs";
 
@@ -82,6 +83,8 @@ Qed.
 `;
 const hyps = await browser.newPage({ viewport: { width: 1200, height: 800 } });
 await hyps.addInitScript((t) => {
+  if (sessionStorage.getItem("loaded")) return;
+  sessionStorage.setItem("loaded", "1");
   localStorage.clear();
   localStorage.setItem("rocq-web:scratch.v", t);
   localStorage.setItem("rocq-web:check", "all");
@@ -113,6 +116,27 @@ const h = await hoverAt("H.");
 check(h.includes("H : n = m"), `H's type on hover: ${JSON.stringify(h)}`);
 const add = await hoverAt("plus_n_O");
 check(add.includes("n = n + 0"), `a global still vsrocq's: ${JSON.stringify(add.slice(0, 60))}`);
+
+const concl = () => hyps.locator('[data-testid="goals"] .concl').first().textContent();
+check((await concl()).includes("m + 0 = m"), `with notations: ${JSON.stringify(await concl())}`);
+await hyps.locator(".printing-toggle").click();
+const notations = hyps.locator('[data-testid="printing"] li', { hasText: "Printing Notations" });
+await notations.waitFor({ timeout: 10000 }).catch(() => {});
+check(await notations.locator("input").isChecked().catch(() => false), "Printing Notations listed, set");
+await notations.locator("input").uncheck().catch(() => {});
+await hyps.waitForFunction(() => !document.querySelector('[data-testid="goals"] .concl')?.textContent.includes("+"), null, { timeout: 15000 }).catch(() => {});
+check(/eq .*Nat.add/.test(await concl()), `without notations: ${JSON.stringify(await concl())}`);
+await hyps.reload();
+await hyps.waitForSelector('.status[data-status="Idle"]', { timeout: 120000 });
+await hyps.locator(".cm-line").nth(2).click();
+await hyps.keyboard.press("End");
+await hyps.waitForSelector('[data-testid="goals"] .concl', { timeout: 30000 });
+await hyps.waitForTimeout(1000);
+check(/eq .*Nat.add/.test(await concl()), `kept after a reload: ${JSON.stringify(await concl())}`);
+await hyps.locator(".printing-toggle").click();
+await hyps.locator('[data-testid="printing"] .reset').click();
+await hyps.waitForFunction(() => document.querySelector('[data-testid="goals"] .concl')?.textContent.includes("+"), null, { timeout: 15000 }).catch(() => {});
+check((await concl()).includes("m + 0 = m"), `reset: ${JSON.stringify(await concl())}`);
 
 await browser.close();
 console.log(failed ? `${failed} failed` : "0 failed");

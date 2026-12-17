@@ -124,7 +124,17 @@ aside.right .tabs { flex: 2; }
 .bar { display: block; width: 100%; text-align: left; border: 0; border-top: 1px solid #999; background: none; padding: 0; margin: 0.25rem 0; font-size: 0.75rem; color: #777; min-height: 0.6rem; }
 .concl, .hyp { white-space: pre; }
 .goals-view { position: relative; }
-.goals-view .diffs { position: absolute; right: 0; top: 0; font-family: system-ui, sans-serif; font-size: 0.75rem; }
+.goals-tools { position: absolute; right: 0; top: 0; display: flex; gap: 0.6rem; align-items: center; font-family: system-ui, sans-serif; font-size: 0.75rem; z-index: 2; }
+.printing { position: relative; }
+.printing-toggle { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; }
+.printing-menu { position: absolute; right: 0; top: 1.3rem; width: 17rem; max-height: 20rem; overflow: auto; background: #fff; border: 1px solid #ccc; border-radius: 4px; padding: 0.4rem; box-shadow: 0 2px 8px #0002; }
+.printing-menu input[type="text"], .printing-menu input:not([type]) { width: 100%; box-sizing: border-box; margin-bottom: 0.3rem; }
+.printing-menu ul { list-style: none; margin: 0; padding: 0; }
+.printing-menu li { display: flex; justify-content: space-between; align-items: center; }
+.printing-menu li.overridden label { font-weight: 600; }
+.printing-menu li input { width: auto; margin: 0 0.3rem 0 0; vertical-align: middle; }
+.printing-menu .unset { border: 0; background: none; padding: 0 0.3rem; cursor: pointer; color: #777; }
+.printing-menu .reset { margin-top: 0.3rem; }
 .goals-count { margin: 0 0 0.25rem; font-size: 0.75rem; }
 .goals-view .diffs input { width: auto; margin: 0; vertical-align: middle; }
 .hyp-name { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: inherit; }
@@ -232,6 +242,7 @@ button.info:hover, button.info[aria-expanded="true"] { color: #3b6fd8; }
   .share-warning { background: #3a321c; }
   .kind { color: #c19ae6; }
   .proof-mark { color: #e5b567; }
+  .printing-menu { background: #2b303b; border-color: #444b58; }
   .proof-mark.proof-error { color: #ff7b7b; }
   .diff-added { background: #24502b; }
   .hyp.diff-new { background: #1e3a24; }

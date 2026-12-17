@@ -221,6 +221,7 @@ export function App() {
         before={doc.goals?.before ?? null}
         diffs={doc.diffs}
         setDiffs={doc.setDiffs}
+        printing={{ flags: doc.printing, options: doc.printingOptions, set: doc.setPrinting }}
         hint={hint}
         error={doc.stopped}
         output={written(sentence)}
