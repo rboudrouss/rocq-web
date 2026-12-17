@@ -72,9 +72,9 @@ JOBS ?= $(shell echo $$(( ($$(nproc) + 1) / 2 )))
 # Both builds compile the same 64-bit code, with 63-bit OCaml integers and
 # the same .vo files. They differ in how that code runs.
 #
-# Both have threads (--threads): vsrocq checks in a thread of its own,
-# while its main thread reads the LSP messages, and the JavaScript thread
-# of the worker stays free for the messages and the files.
+# Both have threads (--threads): vsrocq reads the LSP messages in a thread
+# of its own, while Rocq checks in the main thread, and the JavaScript
+# thread of the worker stays free for the messages and the files.
 #
 # full uses a wasm64 memory, and JSPI for OCaml's effects and deep stacks.
 #
