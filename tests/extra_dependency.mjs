@@ -62,8 +62,9 @@ const messages = async (line) => {
   await page.locator(".cm-line").nth(line).click();
   await page.keyboard.press("End");
   await page.keyboard.press("ArrowLeft");
-  await page.waitForTimeout(1500);
-  return (await page.locator('[data-testid="goals"] .message').allTextContents()).join(" | ");
+  const text = async () => (await page.locator('[data-testid="goals"] .message').allTextContents()).join(" | ");
+  for (let i = 0; i < 120 && !(await text()); i++) await page.waitForTimeout(500);
+  return text();
 };
 
 await page.goto(url);
