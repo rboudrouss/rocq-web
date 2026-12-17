@@ -33,11 +33,14 @@ export function useDocument({
   ws,
   editor,
   log,
+  peek,
 }: {
   session: Session;
   ws: Workspace;
   editor: RefObject<EditorHandle | null>;
   log: (m: string) => void;
+  // (the goals before the sentence wanted without the diffs: a phone's bar)
+  peek: boolean;
 }) {
   const [goals, setGoals] = useState<Goals | null>(null);
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
@@ -54,6 +57,10 @@ export function useDocument({
   // (step by step) the error the checking stopped before
   const [stopped, setStopped] = useState<string | null>(null);
   session.checkOnRequest.current = stepByStep;
+  // (off by default, as in RocqIDE)
+  const [diffs, setDiffsState] = useState(() => localStorage.getItem("rocq-web:diffs") === "1");
+  const wantBefore = useRef(false);
+  wantBefore.current = diffs || peek;
 
   const { client, ready, project } = session;
   const active = ws.active;
@@ -93,7 +100,7 @@ export function useDocument({
     // (before the sentence: at its start; asked first, Rocq's point ending
     // where the goals are)
     const s = sentenceAt(sentences(text), offsetAt(text, at) - 1);
-    const before = s ? c.goals(uri, v, positionAt(text, s.start)).catch(() => null) : Promise.resolve(null);
+    const before = s && wantBefore.current ? c.goals(uri, v, positionAt(text, s.start)).catch(() => null) : Promise.resolve(null);
     c.goals(uri, v, at).then(
       async (now) => {
         const b = await before;
@@ -397,6 +404,16 @@ export function useDocument({
     [client, ready, read, editor, checkUpTo],
   );
 
+  const setDiffs = useCallback(
+    (on: boolean) => {
+      setDiffsState(on);
+      localStorage.setItem("rocq-web:diffs", on ? "1" : "0");
+      wantBefore.current = on || peek;
+      if (on) askGoals();
+    },
+    [peek, askGoals],
+  );
+
   const hover = useCallback(
     (p: Position) =>
       ready.current && client.current && isRocq(activeRef.current)
@@ -423,6 +440,8 @@ export function useDocument({
     stepByStep,
     changeMode,
     stopped,
+    diffs,
+    setDiffs,
     move,
     onChange,
     onCursor,
