@@ -198,7 +198,7 @@ export class LspClient {
       }
       case "prover/proofView": {
         const w = this.view;
-        if (w && before(msg.params.range.end, w.position)) {
+        if (w && msg.params.uri === w.uri && before(msg.params.range.end, w.position)) {
           this.view = null;
           w.ok(msg.params);
         }
