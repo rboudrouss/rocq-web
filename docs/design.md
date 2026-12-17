@@ -21,6 +21,17 @@ a 64-bit memory and that `WebAssembly.Suspending` (JSPI) exists. If either is
 missing it uses compat. `?build=compat` or `?build=full` in the URL forces
 one.
 
+### Two Rocqs
+
+full and compat have the stable Rocq: the newest Rocq that every library of
+`.github/opam/libraries` supports, each library at its newest version for
+it. A third build, latest, has the newest Rocq and the libraries that
+support it, at their newest versions. It is built as full only, so a
+browser without JSPI or memory64 has the stable Rocq. The Packages panel
+switches between the two (`rocq-web:rocq` in local storage), and
+`?build=latest` forces latest. `.github/opam/resolve.sh` picks the versions
+of both.
+
 ### Why compat is 64-bit code
 
 A wasm32 Rocq, with 31-bit OCaml integers, would need its own `.vo` files.

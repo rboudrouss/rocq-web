@@ -1,9 +1,10 @@
 # Building
 
 ```sh
-make            # both builds, then the static site in dist/
+make            # the three builds, then the static site in dist/
 make full       # the full build only, in out/full/
 make compat     # the compat build only, in out/compat/
+make latest     # the full build of the latest Rocq only, in out/latest/
 make serve      # dist/ at http://localhost:8080/
 ```
 
@@ -12,13 +13,19 @@ cores helps (see `JOBS` below).
 
 ## Prerequisites
 
-- An opam switch named `rocq-web` with OCaml 5.4.1, `rocq-core` 9.2.0,
-  `js_of_ocaml`, `ocaml-emcc` (pinned from its repository, 45e4b43 or
-  later, for vsrocq's recipe), vsrocq's dependencies (`lsp` 1.27, `jsonrpc`,
-  `sel`, `ppx_yojson_conv`, `ppx_blob`, `ppx_optcomp`, `base`; see
-  `.github/opam/packages`) and the Rocq packages the site should
-  offer. The build ships every package of the switch.
-  [status.md](status.md) lists the current ones.
+- Two opam switches, each with OCaml 5.4.1, `ocaml-emcc` (pinned from its
+  repository, 45e4b43 or later, for vsrocq's recipe), vsrocq's dependencies
+  (`.github/opam/tools`), Rocq and the Rocq libraries the site offers
+  (`.github/opam/libraries`). `.github/opam/install.sh` installs them:
+  - `rocq-web`, for full and compat: the newest Rocq that every library
+    supports, each library at its newest version for it
+    (`.github/opam/stable`);
+  - `rocq-web-latest`, for latest: the newest Rocq, with the libraries that
+    support it (`.github/opam/latest`).
+
+  `.github/opam/resolve.sh` writes these versions from opam's repositories.
+  The build ships every package of its switch. [status.md](status.md) lists
+  the current ones.
 - c_of_ocaml 083e5706 or later, built separately as described in
   ocaml-emcc's README. It is looked up in `~/C_of_ocaml`, or set
   `C_OF_OCAML=...`. With an older one, Ltac loops overflow the stack and
@@ -28,11 +35,15 @@ cores helps (see `JOBS` below).
   for the app.
 
 The `Makefile` sets up this environment by itself. To get it in a shell, run
-`eval "$(make -s env)"`. Use `SWITCH=...` for a switch with another name.
+`eval "$(make -s env)"` (with `BUILD=latest` for the latest switch). Use
+`SWITCH=...` for a switch with another name.
 
 ## The worker and the plugins
 
-`make full` and `make compat` write their output in `out/BUILD/`. The
+`make full`, `make compat` and `make latest` write their output in
+`out/BUILD/`. latest is linked as full, from the switch `rocq-web-latest`.
+The two switches share dune's `_build/default.wasm64`, so build latest and
+the others one after the other, not at once. The
 `Makefile` is commented step by step and doubles as an example of a large
 OCaml program built with ocaml-emcc.
 
@@ -54,7 +65,7 @@ OCaml program built with ocaml-emcc.
    libraries and the findlib packages they need
    that the worker does not link. Opam installs coq_makefile plugins as
    native code only, so their bytecode is first compiled from the package
-   sources in `_build/byte-plugins/`.
+   sources in `_build/byte-plugins/SWITCH/`.
 4. `scripts/assets.mjs` puts in `web/` what the page serves, the worker and
    Rocq's files.
 

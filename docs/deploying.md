@@ -58,7 +58,7 @@ and the big files are at `rocq-wasm.rboud.com`.
 
 ### Each deployment
 
-Once `out/full/web` and `out/compat/web` are built, `make deploy` runs these
+Once `out/full/web`, `out/compat/web` and `out/latest/web` are built, `make deploy` runs these
 steps.
 
 ```sh
@@ -98,12 +98,13 @@ runners, for each push to `main` and every Monday when
 workflow pushes the recipe once the site is deployed. Running the workflow
 by hand makes a full build.
 
-The opam switch (`.github/opam/`) is installed once and kept in GitHub's
-cache, again when `.github/opam/` changes. Its install takes hours, so a run
+The opam switches (`.github/opam/`, stable and latest) are installed once
+and kept in GitHub's cache, again when their files change. Its install takes hours, so a run
 stopped by the 6 hour limit saves what it installed and the next run goes on
 from there. ocaml-emcc's libraries for wasm64 are cached the same way, by
-the commits of ocaml-emcc and c_of_ocaml and the recipes. `full` and
-`compat` are then built in parallel, and kept 90 days as artifacts.
+the commits of ocaml-emcc and c_of_ocaml and the recipes, for each switch.
+`full`, `compat` and `latest` are then built in parallel, and kept 90 days
+as artifacts.
 
 A push that changes, since the last full build, only the app, the docs, the
 tests, the workflow, `LICENSE` or the site's scripts (`dist.mjs`,
