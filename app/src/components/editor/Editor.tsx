@@ -5,6 +5,7 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { type Diagnostic as CmDiagnostic, lintGutter, setDiagnostics } from "@codemirror/lint";
 import { Compartment, EditorState, StateEffect, StateField, type Text } from "@codemirror/state";
+import { highlightSelectionMatches } from "@codemirror/search";
 import { Decoration, EditorView, highlightActiveLine, hoverTooltip, keymap, lineNumbers } from "@codemirror/view";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import type { CompletionItem, Diagnostic, Hover, Position, Range } from "../../lib/lsp";
@@ -158,6 +159,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
           EditorView.lineWrapping,
           history(),
           highlightActiveLine(),
+          highlightSelectionMatches({ highlightWordAroundCursor: true, wholeWords: true }),
           keymap.of([
             ...Object.keys(callbacks.current.keys ?? {}).map((key) => ({
               key,

@@ -92,6 +92,7 @@ function docToken(stream: StringStream, state: State): string | null {
 }
 
 const parser: StreamParser<State> = {
+  languageData: { wordChars: "'" },
   startState: () => ({ comment: 0, doc: false, lineStart: true, heading: 0, code: 0, block: "" }),
   token(stream, state) {
     if (stream.sol()) Object.assign(state, { lineStart: true, heading: 0 });
