@@ -13,15 +13,15 @@ const headers = {
   "Cross-Origin-Resource-Policy": "cross-origin",
 };
 
-// In development and vite preview, rocq/BUILD/ is the build of make full
-// or compat, out/BUILD/web (scripts/dist.mjs copies it into the site), or
+// In development and vite preview, rocq/BUILD/ is the build of make full,
+// compat or latest, out/BUILD/web (scripts/dist.mjs copies it into the site), or
 // $ROCQ_WEB_BUILDS/BUILD (dist/rocq: the site's, while a build runs)
 const types: Record<string, string> = { ".wasm": "application/wasm", ".js": "text/javascript", ".json": "application/json" };
 const root = fileURLToPath(new URL("..", import.meta.url));
 function rocqBuilds(): Plugin {
   const serve = (server: { middlewares: Connect.Server }) => {
     server.middlewares.use((req, res, next) => {
-      const m = /^\/rocq\/(full|compat)\/([^?]*)/.exec(req.url ?? "");
+      const m = /^\/rocq\/(full|compat|latest)\/([^?]*)/.exec(req.url ?? "");
       if (!m) return next();
       const dir = process.env.ROCQ_WEB_BUILDS ? join(root, process.env.ROCQ_WEB_BUILDS, m[1]) : join(root, "out", m[1], "web");
       const file = join(dir, normalize(decodeURIComponent(m[2])));

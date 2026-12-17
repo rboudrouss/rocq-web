@@ -22,7 +22,7 @@ execFileSync("pnpm", ["exec", "vite", "build", "--outDir", join("..", dir), "--e
 // vite copied app/public, where rocq/BUILD are links to out/BUILD/web for
 // development. They are replaced by real copies, without ocaml-emcc's work
 // directory (.lsp_worker.ocaml-emcc).
-for (const build of ["full", "compat"]) {
+for (const build of ["full", "compat", "latest"]) {
   const to = join(dir, "rocq", build);
   rmSync(to, { recursive: true, force: true });
   const from = `out/${build}/web`;

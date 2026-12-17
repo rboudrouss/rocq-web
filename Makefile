@@ -1,9 +1,10 @@
-# rocq-web: Rocq 9.2 and vsrocq's language server compiled to WebAssembly with ocaml-emcc
+# rocq-web: Rocq and vsrocq's language server compiled to WebAssembly with ocaml-emcc
 # (https://github.com/rboudrouss/ocaml-emcc), and the web app that runs them.
 #
-#   make             both builds and the static site
+#   make             the three builds and the static site
 #   make full        the full build in out/full/ (wasm64 and JSPI)
 #   make compat      the compat build in out/compat/ (memory lowered to 32 bits)
+#   make latest      the full build of the latest Rocq in out/latest/
 #   make plugins     only the plugins of a build (BUILD=full or compat)
 #   make dist        the static site in dist/
 #   make serve       serve dist/ at http://localhost:$(PORT)/
@@ -30,15 +31,19 @@ SHELL := bash
 # Each recipe runs as a single script
 .ONESHELL:
 .DELETE_ON_ERROR:
-.PHONY: all full compat build plugins side-modules dist serve cloudflare r2 pages deploy env FORCE
+.PHONY: all full compat latest build plugins side-modules dist serve cloudflare r2 pages deploy env FORCE
 
-all: full compat dist
+all: full compat latest dist
 
 ## The toolchain (docs/building.md) ##########################################
 
-# The opam switch, with OCaml 5.4.1, rocq-core 9.2.0, js_of_ocaml, ocaml-emcc
-# and the Rocq packages the site offers
-SWITCH ?= rocq-web
+BUILD ?= full
+
+# The opam switch (.github/opam/install.sh), with OCaml 5.4.1, ocaml-emcc,
+# Rocq and the libraries the site offers: rocq-web for full and compat, the
+# newest Rocq every library supports, rocq-web-latest for latest, the
+# newest Rocq and the libraries that support it
+SWITCH ?= $(if $(filter latest,$(BUILD)),rocq-web-latest,rocq-web)
 # emsdk
 EMSDK ?= $(HOME)/tools/emsdk
 # c_of_ocaml, built separately (see ocaml-emcc's README)
@@ -64,7 +69,6 @@ env:
 
 ## A build ###################################################################
 
-BUILD ?= full
 OUT := out/$(BUILD)
 OCAML_EMCC ?= ocaml-emcc
 JOBS ?= $(shell echo $$(( ($$(nproc) + 1) / 2 )))
@@ -88,7 +92,7 @@ JOBS ?= $(shell echo $$(( ($$(nproc) + 1) / 2 )))
 # overwriting the static data below it, at no measurable cost.
 TARGET := --target wasm64
 THREADS := --threads
-ifeq ($(BUILD),full)
+ifneq ($(filter full latest,$(BUILD)),)
 LINK := $(THREADS) --jspi $(if $(STACK),--stack-size $(STACK))
 else ifeq ($(BUILD),compat)
 PLUGIN := $(if $(NO_TAIL_CALLS),--no-tail-calls)
@@ -98,7 +102,7 @@ export EMCC_CFLAGS += -sMEMORY64=2
 # CAN_ADDRESS_2GB only without MEMORY64), wrong past 2 GB
 UNSIGNED_SHIFTS = perl -pi -e 's/(?<!>)>>([123])(?![0-9])/>>>$$1/g'
 else
-$(error BUILD: full or compat)
+$(error BUILD: full, compat or latest)
 endif
 
 # vsrocq's language server is built from its recipe,
@@ -110,7 +114,7 @@ endif
 SYSROOT = $(eval SYSROOT := $$(shell $(OCAML_EMCC) $(TARGET) env --sysroot))$(SYSROOT)
 OCAMLFIND = OCAMLFIND_CONF=$(SYSROOT)/findlib.conf ocamlfind -toolchain wasm64
 
-full compat:
+full compat latest:
 	$(MAKE) build BUILD=$@
 
 # out/BUILD/ holds the programs (built three at a time), the plugins, and
@@ -175,7 +179,7 @@ PLUGINS := $(foreach p,$(filter-out $(LINKED),$(NEEDED)),$(if $(filter-out fake.
 # A package's bytecode archive, in the sysroot or the switch, or built
 # below when opam installed it as native code only
 archive = $(call installed-or-byte,$(shell $(OCAMLFIND) query -predicates byte -format %d/%a $(1)))
-installed-or-byte = $(if $(wildcard $(1)),$(1),_build/byte-plugins/$(notdir $(patsubst %/,%,$(dir $(1))))/$(notdir $(1)))
+installed-or-byte = $(if $(wildcard $(1)),$(1),_build/byte-plugins/$(SWITCH)/$(notdir $(patsubst %/,%,$(dir $(1))))/$(notdir $(1)))
 
 side-modules: $(PLUGINS:%=$(OUT)/plugins/%.wasm)
 	$(if $(wildcard $(LINKED:%=$(OUT)/plugins/%.wasm)),rm -f $(wildcard $(LINKED:%=$(OUT)/plugins/%.wasm)))
@@ -191,20 +195,21 @@ $(OUT)/plugins/%.wasm: $$(strip $$(call archive,$$*)) $(OUT)/lsp_worker.wasm
 # The bytecode archive of a plugin that opam installs as native code only
 # (DIR/ is its findlib directory). coq_makefile builds a plugin's .cma only
 # with `make byte`, which opam packages do not run. So the sources of the
-# opam package are fetched into _src/byte/PACKAGE and only its plugins are
-# compiled to bytecode (coq_makefile's bytefiles target). When the plugins
+# opam package are fetched into _src/byte/SWITCH/PACKAGE and only its
+# plugins are compiled to bytecode (coq_makefile's bytefiles target), in
+# _build/byte-plugins/SWITCH/. When the plugins
 # need the package's own build first (generated code, a configure script),
 # prebuild.PACKAGE runs it. Otherwise they are compiled from the _CoqProject.
-_build/byte-plugins/%.cma: PACKAGE = $(basename $(notdir $(firstword \
+_build/byte-plugins/$(SWITCH)/%.cma: PACKAGE = $(basename $(notdir $(firstword \
   $(shell grep -l '"lib/$(*D)/' $(OPAM_SWITCH_PREFIX)/.opam-switch/install/*.changes))))
 # The installed version, since opam source may pick a newer one
-_build/byte-plugins/%.cma: VERSION = $(notdir $(firstword $(wildcard $(OPAM_SWITCH_PREFIX)/.opam-switch/packages/$(PACKAGE).*)))
+_build/byte-plugins/$(SWITCH)/%.cma: VERSION = $(notdir $(firstword $(wildcard $(OPAM_SWITCH_PREFIX)/.opam-switch/packages/$(PACKAGE).*)))
 prebuild.rocq-metarocq-template = bash ./configure.sh && make -C template-rocq
-prebuild.rocq-relation-algebra = ./configure --enable-ssr --enable-aac && make
+prebuild.rocq-relation-algebra = ./configure --enable-ssr $(if $(wildcard $(OPAM_SWITCH_PREFIX)/lib/coq/user-contrib/AAC_tactics),--enable-aac) && make
 
-_build/byte-plugins/%.cma:
+_build/byte-plugins/$(SWITCH)/%.cma:
 	echo "$(@F) from $(PACKAGE)"
-	src=$(CURDIR)/_src/byte/$(PACKAGE)
+	src=$(CURDIR)/_src/byte/$(SWITCH)/$(PACKAGE)
 	# The plugins of a package share its sources and its prebuild, so they
 	# are built one at a time (with make -j, two of them would generate the
 	# same files at once)
