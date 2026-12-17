@@ -223,6 +223,8 @@ export function useDocument({
     session.events.current = {
       diagnostics: (u, v, ds) => {
         if (u !== workerUri(activeRef.current)) return;
+        // (sent again after each request: the editor's tooltip kept)
+        if (v === diagnosticsVersion.current && JSON.stringify(ds) === JSON.stringify(diagnosticsRef.current)) return;
         editor.current?.setDiagnostics(ds);
         diagnosticsRef.current = ds;
         diagnosticsVersion.current = v;
