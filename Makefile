@@ -79,7 +79,8 @@ JOBS ?= $(shell echo $$(( ($$(nproc) + 1) / 2 )))
 # full uses a wasm64 memory, and JSPI for OCaml's effects and deep stacks.
 #
 # compat has its memory lowered to 32 bits by binaryen (emscripten's
-# MEMORY64=2, for the program and its plugins) and uses a CPS stack instead
+# MEMORY64=2, for the program and its plugins), so at most 4 GB, which a
+# memory shared by threads states up front, and uses a CPS stack instead
 # of JSPI. Deep recursions in CPS still grow emscripten's C stack through
 # over-applications and C functions, so that stack is the limit. It is
 # 64 MB because 8 MB overflows on Eval compute in Nat.even (Nat.pow 3 11),
@@ -91,7 +92,7 @@ ifeq ($(BUILD),full)
 LINK := $(THREADS) --jspi $(if $(STACK),--stack-size $(STACK))
 else ifeq ($(BUILD),compat)
 PLUGIN := $(if $(NO_TAIL_CALLS),--no-tail-calls)
-LINK := $(THREADS) --cps-stack $(PLUGIN) --stack-size $(or $(STACK),64MB) --emcc-flag -sSTACK_OVERFLOW_CHECK=2
+LINK := $(THREADS) --cps-stack $(PLUGIN) --stack-size $(or $(STACK),64MB) --emcc-flag -sSTACK_OVERFLOW_CHECK=2 --emcc-flag -sMAXIMUM_MEMORY=4GB
 export EMCC_CFLAGS += -sMEMORY64=2
 else
 $(error BUILD: full or compat)
