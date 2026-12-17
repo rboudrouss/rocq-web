@@ -314,6 +314,7 @@ export function App() {
           </div>
           <div className="sidebar" hidden={shown !== "packages"}>
             <PackagesPanel
+              build={build}
               packages={session.packages}
               libs={libs}
               insert={closing(insertLine)}
