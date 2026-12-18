@@ -7,7 +7,7 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { EditorHandle } from "../components/editor/Editor";
 import { keyName, navKey } from "../lib/keys";
-import type { CompletionItem, Diagnostic, DocumentSymbol, GoalsResult, Hover, Position, ProofBlock } from "../lib/lsp";
+import type { CompletionItem, Diagnostic, DocumentSymbol, GoalsResult, Hover, Position, ProofBlock, Range } from "../lib/lsp";
 import { flat } from "../lib/pp";
 import { offsetAt, positionAt, type Sentence, sentenceAt, sentences } from "../lib/sentences";
 import { isProject, isRocq } from "../lib/storage";
@@ -20,6 +20,21 @@ export type Goals = { now: GoalsResult; before: GoalsResult | null };
 // Where the checking goes: the next sentence, the previous one, the
 // cursor, the start, the end
 export type Move = "next" | "previous" | "cursor" | "start" | "end";
+
+const before = (a: Position, b: Position) => a.line < b.line || (a.line === b.line && a.character < b.character);
+
+// The parts of the text up to [to] out of [checked]
+function outside(checked: Range[], to: Position): Range[] {
+  const gaps: Range[] = [];
+  let at: Position = { line: 0, character: 0 };
+  for (const r of [...checked].sort((a, b) => (before(a.start, b.start) ? -1 : 1))) {
+    if (!before(at, to)) break;
+    if (before(at, r.start)) gaps.push({ start: at, end: before(r.start, to) ? r.start : to });
+    if (before(at, r.end)) at = r.end;
+  }
+  if (before(at, to)) gaps.push({ start: at, end: to });
+  return gaps;
+}
 
 // The end of the sentences up to the cursor at [o]: of the sentence it is
 // in, else of the last one before it
@@ -82,6 +97,8 @@ export function useDocument({
   const cursor = useRef<Position>({ line: 0, character: 0 });
   // (step by step) the offset Rocq checked the file up to
   const checkedTo = useRef(0);
+  // (step by step) what Rocq reported checked
+  const checkedByRocq = useRef<Range[]>([]);
   const diagnosticsRef = useRef<Diagnostic[]>([]);
   // (the version of the document they are for)
   const diagnosticsVersion = useRef(0);
@@ -138,6 +155,17 @@ export function useDocument({
     return [sentences(text).reduce((e, s) => (s.end <= at ? s.end : e), 0), first[1]];
   }, []);
 
+  // (step by step) up to [to] checked, what Rocq did not check yet of it
+  // being checked
+  const showChecked = useCallback(
+    (text: string, to: number) => {
+      const end = positionAt(text, to);
+      editor.current?.setChecked(end);
+      editor.current?.setProcessing(outside(checkedByRocq.current, end));
+    },
+    [editor],
+  );
+
   // (step by step) where the last move put the cursor (offset)
   const placed = useRef(-1);
   // (step by step) Checks up to [to], stopping before an error, shows the
@@ -149,14 +177,14 @@ export function useDocument({
       const [end, error] = stopBefore(text, to);
       checkedTo.current = end;
       setStopped(error);
-      editor.current?.setChecked(positionAt(text, end));
+      showChecked(text, end);
       if (move || offsetAt(text, cursor.current) === placed.current) {
         editor.current?.goTo(positionAt(text, end), false);
         placed.current = end;
       }
       askGoals();
     },
-    [read, stopBefore, editor, askGoals],
+    [read, stopBefore, editor, askGoals, showChecked],
   );
 
   const askSymbols = useCallback(() => {
@@ -236,6 +264,7 @@ export function useDocument({
     setProofs([]);
     cursor.current = { line: 0, character: 0 };
     checkedTo.current = 0;
+    checkedByRocq.current = [];
     setStopped(null);
     editor.current?.setChecked(stepRef.current ? { line: 0, character: 0 } : null);
     open(active);
@@ -256,20 +285,14 @@ export function useDocument({
         if (stepRef.current && v === version.current && stopBefore(read(activeRef.current), checkedTo.current)[1])
           checkUpTo(checkedTo.current, false);
       },
-      progress: (u, rs) => {
+      progress: (u, unchecked, checked) => {
         if (u !== workerUri(activeRef.current)) return;
-        // (step by step, checked up to the point only)
-        if (stepRef.current) {
-          const text = read(activeRef.current);
-          const to = positionAt(text, checkedTo.current);
-          const before = (a: Position, b: Position) => a.line < b.line || (a.line === b.line && a.character < b.character);
-          rs = rs.filter((r) => before(r.start, to)).map((r) => (before(to, r.end) ? { start: r.start, end: to } : r));
-        }
-        editor.current?.setProcessing(rs);
+        if (!stepRef.current) return editor.current?.setProcessing(unchecked);
+        checkedByRocq.current = checked;
+        showChecked(read(activeRef.current), checkedTo.current);
       },
       idle: () => {
-        // (nothing being checked)
-        editor.current?.setProcessing([]);
+        if (!stepRef.current) editor.current?.setProcessing([]);
         askGoals();
         askSymbols();
         listProduced();
@@ -283,7 +306,7 @@ export function useDocument({
         open(name);
       },
     };
-  }, [session.events, editor, askGoals, askSymbols, listProduced, client, open, read, stopBefore, checkUpTo]);
+  }, [session.events, editor, askGoals, askSymbols, listProduced, client, open, read, stopBefore, checkUpTo, showChecked]);
 
   const depsTimer = useRef<number | undefined>(undefined);
   const goalsTimer = useRef<number | undefined>(undefined);
@@ -298,7 +321,7 @@ export function useDocument({
         while (d < t.length && d < old.length && t[d] === old[d]) d++;
         if (d < checkedTo.current) {
           checkedTo.current = sentences(t).reduce((e, s) => (s.end <= d ? s.end : e), 0);
-          editor.current?.setChecked(positionAt(t, checkedTo.current));
+          showChecked(t, checkedTo.current);
           retracted = true;
         }
         setStopped(null);
@@ -322,7 +345,7 @@ export function useDocument({
           );
       }, 800);
     },
-    [client, ready, project, read, ws, editor, log, askGoals],
+    [client, ready, project, read, ws, editor, log, askGoals, showChecked],
   );
 
   // (step by step, the goals stay where the checking is)
@@ -422,6 +445,7 @@ export function useDocument({
         checkUpTo(upTo(sentences(text), offsetAt(text, cursor.current)), false);
       } else {
         editor.current?.setChecked(null);
+        editor.current?.setProcessing([]);
         // checks it all again
         c.change(workerUri(name), text, ++version.current);
       }

@@ -55,7 +55,7 @@ export type RunResult = { messages: [number, Text][] };
 type Handlers = {
   diagnostics?: (uri: string, version: number, diagnostics: Diagnostic[]) => void;
   status?: (status: string) => void;
-  progress?: (uri: string, processing: Range[]) => void;
+  progress?: (uri: string, unchecked: Range[], checked: Range[]) => void;
   log?: (message: string) => void;
   // a file of the libraries downloaded by the worker (web/rocq-web-fs.js)
   fetch?: (path: string, size: number) => void;
@@ -202,12 +202,12 @@ export class LspClient {
       }
       case "prover/updateHighlights": {
         const u = msg.params.uri;
-        const processing: Range[] = msg.params.processingRange;
-        h.progress?.(u, processing);
-        if (processing.length && !this.busy.has(u)) {
+        const unchecked: Range[] = [...(msg.params.preparedRange ?? []), ...msg.params.processingRange];
+        h.progress?.(u, unchecked, msg.params.processedRange);
+        if (unchecked.length && !this.busy.has(u)) {
           this.busy.add(u);
           if (this.busy.size === 1) h.status?.("Busy");
-        } else if (!processing.length && this.busy.delete(u) && this.busy.size === 0) h.status?.("Idle");
+        } else if (!unchecked.length && this.busy.delete(u) && this.busy.size === 0) h.status?.("Idle");
         break;
       }
       case "prover/proofView": {

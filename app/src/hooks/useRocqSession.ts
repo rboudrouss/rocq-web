@@ -17,7 +17,7 @@ const base = import.meta.env.BASE_URL;
 // What the active document listens to (hooks/useDocument.ts)
 export type SessionEvents = {
   diagnostics?: (uri: string, version: number, diagnostics: import("../lib/lsp").Diagnostic[]) => void;
-  progress?: (uri: string, ranges: import("../lib/lsp").Range[]) => void;
+  progress?: (uri: string, unchecked: import("../lib/lsp").Range[], checked: import("../lib/lsp").Range[]) => void;
   idle?: () => void;
   // a workspace's project changed: its documents opened again
   workspacesChanged?: () => void;
@@ -145,7 +145,7 @@ export function useRocqSession({ build, ws, log }: { build: string; ws: Workspac
             events.current.idle?.();
           }
         },
-        progress: (u, rs) => events.current.progress?.(u, rs),
+        progress: (u, unchecked, checked) => events.current.progress?.(u, unchecked, checked),
         log,
       },
       build === "compat" ? 1 : 4,
