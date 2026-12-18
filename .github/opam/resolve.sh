@@ -5,15 +5,16 @@
 #           newest version for it
 #   latest  the newest Rocq, with the libraries that support it, each at its
 #           newest version for it
-# The OCaml tools (tools) keep their versions, which vsrocq's recipe needs.
+# and vsrocq's OCaml dependencies (tools) at their newest versions for vsrocq
+# and the stable Rocq, which latest keeps.
 # It solves in an empty switch of a throwaway opam root, $OPAMROOT if set.
 #   .github/opam/resolve.sh
 set -euo pipefail
 dir=$(cd "$(dirname "$0")" && pwd)
 recipe=$dir/../../emcc-recipes/vsrocq-language-server/recipe.sh
-vsrocq=vsrocq-language-server.$(sed -n 's|^SOURCE=url:.*/archive/refs/tags/v\(.*\)\.tar\.gz$|\1|p' "$recipe")
+vsrocq=$(sed -n 's|^SOURCE=url:.*/archive/refs/tags/v\(.*\)\.tar\.gz$|\1|p' "$recipe")
 compiler=ocaml-base-compiler.5.4.1
-mapfile -t tools < "$dir/tools"
+mapfile -t tools < <(sed 's/\..*//' "$dir/tools")
 mapfile -t libraries < "$dir/libraries"
 
 if [ -z "${OPAMROOT-}" ]; then
@@ -29,26 +30,52 @@ else
   opam update -q > /dev/null
 fi
 
+versions() { opam show "$1" --field=all-versions | tr -s ' ' '\n' | grep -E '^[0-9]+(\.[0-9]+)+$' | sort -rV; }
+# (a release opam does not have yet: solved for the newest it has)
+if ! opam show "vsrocq-language-server.$vsrocq" > /dev/null 2>&1; then
+  known=$(versions vsrocq-language-server | head -1)
+  echo "opam has no vsrocq-language-server $vsrocq, solved for $known" >&2
+  vsrocq=$known
+fi
+vsrocq=vsrocq-language-server.$vsrocq
+
 # The packages opam would install for these, as NAME.VERSION
 solve() {
-  opam install --dry-run --show-actions "$compiler" "$vsrocq" "${tools[@]}" "$@" 2> /dev/null |
-    awk '$1 == "∗" { print $2 "." $3 }'
+  local json
+  json=$(mktemp)
+  opam install --dry-run --json="$json" "$compiler" "$vsrocq" "${tools[@]}" "$@" > /dev/null 2>&1 || true
+  jq -r '.solution[]?.install // empty | "\(.name).\(.version)"' "$json"
+  rm -f "$json"
+}
+# Those of the packages $2... among them, into $1
+keep() {
+  local file=$1
+  shift
+  grep -E "^($(IFS='|'; echo "$*"))\." | LC_ALL=C sort > "$dir/$file"
 }
 lock() {
   local file=$1 rocq=$2
   shift 2
-  solve "rocq-core.$rocq" "$@" | grep -E "^($(IFS='|'; echo "rocq-core|rocq-runtime|$*"))\." | sort > "$dir/$file"
+  solve "rocq-core.$rocq" "$@" | keep "$file" rocq-core rocq-runtime "$@"
   echo "$file: Rocq $rocq, $(($(wc -l < "$dir/$file") - 2)) of ${#libraries[@]} libraries"
 }
 
-mapfile -t rocqs < <(opam show rocq-core --field=all-versions | tr -s ' ' '\n' | grep -E '^[0-9]+(\.[0-9]+)+$' | sort -rV)
+mapfile -t rocqs < <(versions rocq-core)
 
+stable=
 for rocq in "${rocqs[@]}"; do
   if [ -n "$(solve "rocq-core.$rocq" "${libraries[@]}")" ]; then
-    lock stable "$rocq" "${libraries[@]}"
+    stable=$rocq
     break
   fi
 done
+if [ -z "$stable" ]; then
+  echo "no Rocq has every library with $vsrocq" >&2
+  exit 1
+fi
+solve "rocq-core.$stable" "${libraries[@]}" | keep tools "${tools[@]}"
+mapfile -t tools < "$dir/tools"
+lock stable "$stable" "${libraries[@]}"
 
 rocq=${rocqs[0]}
 kept=()
