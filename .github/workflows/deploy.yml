@@ -1,11 +1,14 @@
 name: Deploy
 
 # Builds and deploys the site (docs/deploying.md) on GitHub's runners, for
-# each push to main, and every Monday when vsrocq has a new 2.x release. A push changing only the app, the docs, the tests or this file
-# since the last full build redeploys the site only, with that build's
-# artifacts.
+# each push to main, and every Monday when a version moved
+# (scripts/update.sh) or ocaml-emcc or c_of_ocaml has new commits since the
+# last full build. A change of only the app, the docs, the tests, this file
+# or wrangler's version since the last full build redeploys the site only,
+# with that build's artifacts.
 #
-#   plan      what to redo: all, site or nothing
+#   plan      what to redo: all, site or nothing; on Mondays, the versions
+#             moved, as a patch the other jobs apply and deploy commits
 #   switch    the opam switches, stable and latest, from the cache unless
 #             their files of .github/opam/ changed
 #   sysroot   ocaml-emcc's libraries for wasm64 (vsrocq, rocq-runtime...),
@@ -21,7 +24,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  # the updated recipe, pushed with GITHUB_TOKEN, which starts no other run
+  # the versions moved, pushed with GITHUB_TOKEN, which starts no other run
   contents: write
   # the artifacts of earlier runs
   actions: read
@@ -38,21 +41,32 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       redo: ${{ steps.plan.outputs.redo }}
-      vsrocq: ${{ steps.plan.outputs.version }}
+      update: ${{ steps.plan.outputs.update }}
+      message: ${{ steps.plan.outputs.message }}
       built-run: ${{ steps.plan.outputs.built-run }}
       built-commit: ${{ steps.plan.outputs.built-commit }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - if: github.event_name == 'schedule'
+        run: sudo apt-get update -q && sudo apt-get install -yq opam
+      - if: github.event_name == 'schedule'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - if: github.event_name == 'schedule'
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12
       # The last full build is the run of the newest artifact "built", which
-      # holds its commit
+      # holds its commit and those of ocaml-emcc and c_of_ocaml
       - id: plan
         env:
           EVENT: ${{ github.event_name }}
           REPO: ${{ github.repository }}
         run: |
-          site_only='^(app/|docs/|tests/|\.github/workflows/|README\.md$|LICENSE$|scripts/(dist|cloudflare|serve|sw)\.mjs$)'
+          site_only='^(app/|docs/|tests/|\.github/workflows/|\.github/wrangler-version$|README\.md$|LICENSE$|scripts/(dist|cloudflare|serve|sw)\.mjs$)'
           built_run=$(gh api "repos/$REPO/actions/artifacts?name=built&per_page=10" \
             --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
           built=
@@ -63,9 +77,24 @@ jobs:
             built=$(cat "$RUNNER_TEMP/built/commit")
           fi
           if [ "$EVENT" = schedule ]; then
-            vsrocq=$(scripts/update-vsrocq.sh)
-            echo "$vsrocq" >> "$GITHUB_OUTPUT"
-            case $vsrocq in *changed=true*) redo=all ;; *) redo=nothing ;; esac
+            moved=$(scripts/update.sh)
+            changed=$(git diff --name-only)
+            if [ -n "$changed" ]; then
+              mkdir -p "$RUNNER_TEMP/update"
+              git diff > "$RUNNER_TEMP/update/update.patch"
+              echo update=true >> "$GITHUB_OUTPUT"
+              echo "message=build: $(paste -sd ';' <<< "$moved" | sed 's/;/, /g')" >> "$GITHUB_OUTPUT"
+            fi
+            toolchain="$(git ls-remote https://github.com/rboudrouss/ocaml-emcc.git HEAD | cut -f1) $(git ls-remote https://github.com/rboudrouss/C_of_ocaml.git HEAD | cut -f1)"
+            if [ -n "$changed" ] && grep -qvE "$site_only" <<< "$changed"; then
+              redo=all
+            elif [ "$toolchain" != "$(cat "$RUNNER_TEMP/built/toolchain" 2>/dev/null)" ]; then
+              redo=all
+            elif [ -n "$changed" ]; then
+              redo=$([ -n "$built" ] && echo site || echo all)
+            else
+              redo=nothing
+            fi
           elif [ "$EVENT" = push ] && [ -n "$built" ] && git cat-file -e "$built^{commit}" 2>/dev/null &&
             ! git diff --name-only "$built" HEAD | grep -qvE "$site_only"; then
             redo=site
@@ -75,6 +104,12 @@ jobs:
           echo "built-run=$built_run" >> "$GITHUB_OUTPUT"
           echo "built-commit=$built" >> "$GITHUB_OUTPUT"
           echo "redo=$redo" | tee -a "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.update == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: update
+          path: ${{ runner.temp }}/update/update.patch
+          retention-days: 7
 
   # Restored from the cache when there, otherwise installed (hours). An
   # install stopped before the end saves what it did, and the next run goes
@@ -94,6 +129,8 @@ jobs:
             switch: rocq-web-latest
     steps:
       - uses: actions/checkout@v7
+      - if: needs.plan.outputs.update == 'true'
+        uses: ./.github/actions/update
       - id: cached
         uses: actions/cache/restore@v6
         with:
@@ -149,16 +186,14 @@ jobs:
     outputs:
       ocaml-emcc: ${{ steps.commits.outputs.ocaml-emcc }}
       c-of-ocaml: ${{ steps.commits.outputs.c-of-ocaml }}
-    env:
-      VSROCQ: ${{ needs.plan.outputs.vsrocq }}
     steps:
       - uses: actions/checkout@v7
+      - if: needs.plan.outputs.update == 'true'
+        uses: ./.github/actions/update
       - id: commits
         run: |
           echo "ocaml-emcc=$(git ls-remote https://github.com/rboudrouss/ocaml-emcc.git HEAD | cut -f1)" >> "$GITHUB_OUTPUT"
           echo "c-of-ocaml=$(git ls-remote https://github.com/rboudrouss/C_of_ocaml.git HEAD | cut -f1)" >> "$GITHUB_OUTPUT"
-      - if: env.VSROCQ != ''
-        run: scripts/update-vsrocq.sh "$VSROCQ"
       - id: cached
         uses: actions/cache/restore@v6
         with:
@@ -205,12 +240,10 @@ jobs:
           - build: latest
             which: latest
             switch: rocq-web-latest
-    env:
-      VSROCQ: ${{ needs.plan.outputs.vsrocq }}
     steps:
       - uses: actions/checkout@v7
-      - if: env.VSROCQ != ''
-        run: scripts/update-vsrocq.sh "$VSROCQ"
+      - if: needs.plan.outputs.update == 'true'
+        uses: ./.github/actions/update
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/toolchain
         with:
@@ -235,16 +268,17 @@ jobs:
           path: ~/.opam/${{ matrix.switch }}/emcc-sysroot/*/build/*/*.log
 
   deploy:
-    needs: [plan, build]
+    needs: [plan, sysroot, build]
     if: ${{ !cancelled() && (needs.plan.outputs.redo == 'site' || (needs.plan.outputs.redo == 'all' && needs.build.result == 'success')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      WRANGLER: npx --yes wrangler@4.165.0
       REDO: ${{ needs.plan.outputs.redo }}
-      VSROCQ: ${{ needs.plan.outputs.vsrocq }}
+      UPDATE: ${{ needs.plan.outputs.update }}
+      MESSAGE: ${{ needs.plan.outputs.message }}
+      TOOLCHAIN: ${{ needs.sysroot.outputs.ocaml-emcc }} ${{ needs.sysroot.outputs.c-of-ocaml }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -255,8 +289,9 @@ jobs:
       - uses: pnpm/action-setup@v6
         with:
           version: 12
-      - if: env.VSROCQ != ''
-        run: scripts/update-vsrocq.sh "$VSROCQ"
+      - if: env.UPDATE == 'true'
+        uses: ./.github/actions/update
+      - run: echo "WRANGLER=npx --yes wrangler@$(cat .github/wrangler-version)" >> "$GITHUB_ENV"
       # This run's builds, or those of the last full build for the site only
       - uses: actions/download-artifact@v8
         with:
@@ -286,24 +321,25 @@ jobs:
       # The files on R2 come from the programs, unchanged
       - if: env.REDO == 'site'
         run: make dist cloudflare pages
-      # The commit this build stands for, the recipe's when it moved. If
+      # The commit this build stands for, the versions' when they moved. If
       # newer commits came meanwhile, it is not on main once rebased, and the
       # next push rebuilds everything.
       - if: env.REDO == 'all'
         run: |
           mkdir -p "$RUNNER_TEMP/built"
           cp out/.built-commit "$RUNNER_TEMP/built/commit"
-      - if: env.VSROCQ != ''
+          echo "$TOOLCHAIN" > "$RUNNER_TEMP/built/toolchain"
+      - if: env.UPDATE == 'true'
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -qm "build(vsrocq): $VSROCQ" emcc-recipes/vsrocq-language-server/recipe.sh
-          git rev-parse HEAD > "$RUNNER_TEMP/built/commit"
+          git commit -qm "$MESSAGE"
+          if [ "$REDO" = all ]; then git rev-parse HEAD > "$RUNNER_TEMP/built/commit"; fi
           git pull -q --rebase
           git push
       - if: env.REDO == 'all'
         uses: actions/upload-artifact@v7
         with:
           name: built
-          path: ${{ runner.temp }}/built/commit
+          path: ${{ runner.temp }}/built/
           retention-days: 90
