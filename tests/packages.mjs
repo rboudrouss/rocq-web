@@ -3,7 +3,7 @@
 // through the page's vsrocq client (window.rocq): the goals after the
 // Require give its error
 // (headless Chromium, as tests/browser.mjs):
-//   node tests/packages.mjs [PACKAGE...]
+//   node tests/packages.mjs [PACKAGE...]   (ROCQ_WEB_BUILD: whose packages)
 import { launch } from "./launch.mjs";
 
 const url = process.env.ROCQ_WEB_URL ?? "http://localhost:5173/";
@@ -22,7 +22,8 @@ const start = async () => {
   await page.waitForSelector('.status[data-status="Idle"]', { timeout: 120000 });
 };
 await start();
-const packages = await page.evaluate(async () => (await fetch("rocq/full/packages.json")).json());
+const build = process.env.ROCQ_WEB_BUILD ?? "full";
+const packages = await page.evaluate(async (build) => (await fetch(`rocq/${build}/packages.json`)).json(), build);
 let failed = 0;
 let n = 0;
 // (a module that does not exist fails)
