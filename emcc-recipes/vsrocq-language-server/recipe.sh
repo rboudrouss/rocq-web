@@ -1,8 +1,8 @@
 # vsrocq's language server, with patches/ (see each patch). ocaml-emcc
 # builds its OCaml libraries for the target from these sources, into the
 # sysroot's findlib directory, before the programs.
-SOURCE=url:https://github.com/rocq-prover/vsrocq/archive/refs/tags/v2.6.0.tar.gz
-SHA256=694dfa2904c7f633bdcd8b22d21f14acccb0942554ad000eb0917060e81d9db7
+SOURCE=url:https://github.com/rocq-prover/vsrocq/archive/refs/tags/v2.6.1.tar.gz
+SHA256=e579bc439a709d79554ed19cf6d394c0a33ad054e15a8f0c5be571fcd49b4e9f
 PATCH_OCAML=1
 
 MEMPROF_LIMITS=https://gitlab.com/gadmm/memprof-limits/-/archive/v0.3.0/memprof-limits-v0.3.0.tar.gz
