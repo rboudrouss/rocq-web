@@ -5,7 +5,7 @@
 #   make full        the full build in out/full/ (wasm64 and JSPI)
 #   make compat      the compat build in out/compat/ (memory lowered to 32 bits)
 #   make latest      the full build of the latest Rocq in out/latest/
-#   make plugins     only the plugins of a build (BUILD=full or compat)
+#   make plugins     only the plugins of a build (BUILD=full, compat or latest)
 #   make dist        the static site in dist/
 #   make serve       serve dist/ at http://localhost:$(PORT)/
 #   make deploy      deploy dist/ to Cloudflare R2 and Pages (docs/deploying.md)
@@ -73,14 +73,15 @@ OUT := out/$(BUILD)
 OCAML_EMCC ?= ocaml-emcc
 JOBS ?= $(shell echo $$(( ($$(nproc) + 1) / 2 )))
 
-# Both builds compile the same 64-bit code, with 63-bit OCaml integers and
-# the same .vo files. They differ in how that code runs.
+# The builds compile the same 64-bit code, with 63-bit OCaml integers, and
+# full and compat the same .vo files. They differ in how that code runs.
 #
-# Both have threads (--threads): vsrocq reads the LSP messages in a thread
+# All have threads (--threads): vsrocq reads the LSP messages in a thread
 # of its own, while Rocq checks in the main thread, and the JavaScript
 # thread of the worker stays free for the messages and the files.
 #
-# full uses a wasm64 memory, and JSPI for OCaml's effects and deep stacks.
+# full and latest use a wasm64 memory, and JSPI for OCaml's effects and deep
+# stacks.
 #
 # compat has its memory lowered to 32 bits by binaryen (emscripten's
 # MEMORY64=2, for the program and its plugins), so at most 4 GB, which a
