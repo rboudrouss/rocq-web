@@ -258,7 +258,7 @@ serve:
 ASSETS_URL ?= https://rocq-wasm.rboud.com
 BUCKET ?= rocqweb
 PROJECT ?= rocqweb
-WRANGLER ?= npx wrangler
+WRANGLER ?= npx --yes wrangler@$(shell cat .github/wrangler-version)
 
 deploy:
 	$(MAKE) dist
