@@ -77,7 +77,7 @@ More in [docs/design.md](docs/design.md).
 
 - [docs/building.md](docs/building.md) to build the worker, the app and the site, and run the tests
 - [docs/deploying.md](docs/deploying.md) to serve the site, on Cloudflare Pages and R2 or elsewhere
-- [docs/design.md](docs/design.md) for the two builds, plugins, packages and interrupts
+- [docs/design.md](docs/design.md) for the builds, plugins, packages and interrupts
 - [docs/status.md](docs/status.md) for what works in each build and known problems
 
 ## Repository layout

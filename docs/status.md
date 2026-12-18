@@ -1,6 +1,7 @@
 # Status
 
-Rocq 9.2 with vsrocq's language server 2.6.0.
+Rocq 9.2.1, and 9.3.1 in the latest build, with vsrocq's language server
+2.6.1.
 
 ## Full build (wasm64 and JSPI)
 
@@ -61,10 +62,11 @@ and mail may cut, and over 2 MB, which Chrome does not open. Its (i) buttons
 explain each part, including what an embed needs.
 
 **Checking.** By default the file is checked step by step as in RocqIDE.
-The checked part is green, checking stops before an error, and the goals
-are those at that point. The other mode checks as you type and shows the
-goals at the cursor. Diagnostics, the Problems panel, hover and completion
-(identifiers and unicode input like `\forall`) work in both. `Timeout`
+The checked part is green, the part Rocq is still checking blue, checking
+stops before an error, and the goals are those at that point. The other
+mode checks as you type, shows what is left to check in blue and the goals
+at the cursor. Diagnostics, the Problems panel, Rocq's quick fixes, hover
+and completion (identifiers and unicode input like `\forall`) work in both. `Timeout`
 works, and `native_compute` falls back to Rocq's VM with the same results.
 
 | key | action |
@@ -80,9 +82,13 @@ has buttons for the same moves.
 
 **Goals.** Goals are laid out for the panel's width, with foldable
 hypotheses. What the last sentence changed can be highlighted (off by
-default, as in RocqIDE).
+default, as in RocqIDE). The panel's Printing menu sets Rocq's printing
+flags (implicit arguments, coercions, notations...). In a proof, hovering
+a hypothesis shows its type.
 
-**Navigation.** The file outline comes from documentSymbol. Queries at the
+**Navigation.** The file outline comes from documentSymbol and marks the
+proofs admitted, failed or unfinished. Sections, modules and proofs fold.
+The occurrences of the word at the cursor are highlighted. Queries at the
 cursor (`Search`, `About`, `Check`...) go through petanque and leave the
 document unchanged. Go to definition works in the user's files and in the
 libraries' sources, which open read only. The editor shows coqdoc's
@@ -134,7 +140,7 @@ the moves and Rocq's symbols. Panels open over the page.
 ### Packages
 
 Libraries are fetched when required. The switch has the opam packages with
-Rocq libraries for 9.2, among them Stdlib, mathcomp (ssreflect, algebra,
+Rocq libraries for 9.2.1, 56 of them, among them Stdlib, mathcomp (ssreflect, algebra,
 field, analysis, reals, finmap...), Hierarchy-Builder and rocq-elpi,
 Equations, MetaRocq, Iris and stdpp, Flocq, Coquelicot, Interval, CoRN,
 math-classes, ExtLib, ITree, Paco, AAC tactics, relation-algebra, bignums,
@@ -142,7 +148,7 @@ hammer's tactics and the four colour theorem. Their plugins are side
 modules, except the prelude's, which are linked into the worker.
 
 `tests/packages.mjs` requires three modules of each package, in a fresh
-worker per package. All 157 modules of the 57 packages load.
+worker per package. All 154 modules of the 56 packages load.
 `tests/packages_plugins.v` uses a plugin from each of Equations, AAC,
 hammer's `sauto`, MetaRocq's quoting, bignums, relation-algebra,
 coinduction, Iris's proof mode and Interval. It checks in 20 s from a cold
@@ -152,11 +158,11 @@ start in the app.
 
 | | size | with brotli |
 |-|------|-------------|
-| `lsp_worker.wasm` | 36 MB | 5.8 MB |
-| `boot.bin`, the files Rocq reads at startup | 1 MB | 0.35 MB |
-| libraries and plugins (`dist/rocq/full`), fetched file by file | 816 MB | 290 MB |
+| `lsp_worker.wasm` | 32 MB | 5.4 MB |
+| `boot.bin`, the files Rocq reads at startup | 1 MB | 0.4 MB |
+| libraries and plugins (`dist/rocq/full`), fetched file by file | 861 MB | 305 MB |
 
-The first load transfers about 6.6 MB. Rocq is ready about 1.5 s after the
+The first load transfers about 6.2 MB. Rocq is ready about 1.5 s after the
 page loads and has checked a first sentence at about 1.9 s (headless
 Chromium, local server, busy machine).
 
@@ -170,11 +176,28 @@ Chromium, local server, busy machine).
 - Not available in opam for Rocq 9.2: unicoq, mtac2, paramcoq, itauto,
   smpl, waterproof, QuickChick, graph-theory, algebra-tactics. Failing to
   build: reduction-effects, categories.
+- About one fresh worker in 30, in `tests/packages.mjs`, fails its first
+  `Require` with "cannot add object (REQUIRE-SYNTAX, in synterp): not
+  initialized" or an assertion of `vernac/declaremods.ml`, then checks
+  nothing more. It happened to different packages on each run (monae,
+  read-file, stdpp, paco), and each loads when run again.
 - Rocq keeps the libraries it loaded. Restart frees them.
 - An interrupt is an exception raised by memprof-limits at any allocation in
   Rocq, as vsrocq does natively, which released Rocq is not safe for (native
   coq-lsp only does it with Rocq's `+lsp` branch). A lazy value being forced
   at that moment raises it again later.
+
+## Latest build (Rocq 9.3.1)
+
+Linked as full, from the switch `rocq-web-latest`, for the same browsers.
+It has 44 packages, the libraries that support Rocq 9.3.1. Without a
+version for it in opam: CoRN, deriving, extructures, hammer's tactics,
+menhirlib, AAC tactics, coqprime, lean-import, MetaRocq.
+print-assumptions-json declares it but fails to build. The browser tests
+pass with `ROCQ_WEB_BUILD=latest`, `tests/packages.mjs` loads the 122
+modules of its packages, and `tests/compare.sh latest` matches native Rocq
+9.3.1. Rocq 9.3 warns of a proof without `Proof.`
+(`missing-proof-command`), which older files and tutorials lack.
 
 ## Compat build (wasm64 lowered to wasm32, CPS stack)
 
@@ -184,8 +207,8 @@ navigation, workspaces, search, files, interrupts (Ltac and reductions) and
 `support.v`. Under node, `rocq_web.js` gives the same outputs as native
 Rocq.
 
-Its `.wasm` is about 100 MB, against 36 MB for full, because of the CPS
-versions of the functions. It compiles in 3 s in Chromium and 18 to 24 s in
+Its `.wasm` is 88 MB (11 MB with brotli), against 32 MB for full, because
+of the CPS versions of the functions. It compiles in 3 s in Chromium and 18 to 24 s in
 Firefox (development server, no brotli).
 
 ### Known problems

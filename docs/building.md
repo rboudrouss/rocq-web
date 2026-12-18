@@ -23,7 +23,10 @@ cores helps (see `JOBS` below).
   - `rocq-web-latest`, for latest: the newest Rocq, with the libraries that
     support it (`.github/opam/latest`).
 
-  `.github/opam/resolve.sh` writes these versions from opam's repositories.
+  `.github/opam/resolve.sh` writes these versions from opam's repositories,
+  and those of vsrocq's dependencies, the newest for vsrocq and the stable
+  Rocq. `scripts/update.sh` runs it with the other updates
+  ([deploying.md](deploying.md#continuous-deployment)).
   The build ships every package of its switch. [status.md](status.md) lists
   the current ones.
 - c_of_ocaml 083e5706 or later, built separately as described in
@@ -58,7 +61,7 @@ OCaml program built with ocaml-emcc.
    `rocq_web.js` is `rocq compile`, used by the tests under node.
    `lsp_worker.js` is vsrocq's server under node, and the program the
    plugins are linked against. `web/lsp_worker.js` is vsrocq's server for a
-   Web Worker. Both builds have threads (`--threads`), so every plugin is
+   Web Worker. Every build has threads (`--threads`), so every plugin is
    built for shared memory.
 3. `ocaml-emcc plugin` compiles each plugin from its bytecode archive to a
    side module. This covers the plugins declared by the switch's
@@ -73,9 +76,11 @@ OCaml program built with ocaml-emcc.
 |-------|----------|--------|
 | `full` | Chrome and Edge 137+, Firefox 153+ (memory64 and JSPI) | 64-bit, up to 16 GB |
 | `compat` | the others | the same code lowered to 32 bits, up to 4 GB |
+| `latest` | as full | as full |
 
-The page picks one at startup. `?build=full` or `?build=compat` in the URL
-forces it. [design.md](design.md) explains the difference.
+The page picks full or compat at startup, latest instead of full when the
+Packages panel asks for the latest Rocq. `?build=full`, `?build=compat` or
+`?build=latest` in the URL forces it. [design.md](design.md) explains the difference.
 
 | variable | effect |
 |----------|--------|
@@ -84,7 +89,7 @@ forces it. [design.md](design.md) explains the difference.
 | `NO_TAIL_CALLS=1` | compat without wasm tail calls (a deep recursion then aborts the worker, see [status.md](status.md)) |
 | `OCAML_EMCC_JOBS` | parallel compilation of the C by ocaml-emcc (environment variable) |
 
-`make plugins BUILD=full` rebuilds only the plugins, for instance after
+`make plugins BUILD=...` rebuilds only the plugins, for instance after
 adding packages to the switch. `make -k` keeps going past a plugin that
 fails.
 
@@ -99,7 +104,7 @@ The development server serves `out/BUILD/web` through the links
 
 ## The static site
 
-`make dist` writes the built app and the files of both builds to `dist/`,
+`make dist` writes the built app and the files of the three builds to `dist/`,
 each file with a brotli copy `FILE.br`. `make serve` serves it the way it
 must be served, cross-origin isolated (Rocq's threads need it) and
 compressed. Set `PORT=...` to change the port. [deploying.md](deploying.md)
@@ -109,8 +114,8 @@ covers putting it online.
 
 | command | what it checks |
 |---------|----------------|
-| `tests/compare.sh [full\|compat]` | each `tests/*.v` with native Rocq and with the worker under node, outputs compared |
-| `tests/packages.sh` | every package of the switch loads under node |
+| `tests/compare.sh [full\|compat\|latest]` | each `tests/*.v` with native Rocq and with the worker under node, outputs compared |
+| `tests/packages.sh [full\|compat\|latest]` | every package of the build's switch loads under node |
 | `tests/lsp.mjs` | vsrocq's server over stdio (`LSP_MODE=1`: continuous checking) |
 | `node tests/NAME.mjs [URL]` | the app in headless Chromium (`browser`, `goals`, `workspace`, `interrupt`...), at `http://localhost:5173/` by default |
 | `node tests/service_worker.mjs [DIR]` | the site of `make dist` (`dist` by default) offline, a new version, a host without headers |
@@ -119,7 +124,8 @@ covers putting it online.
 Browser tests take playwright from `PLAYWRIGHT_DIR` (`~/tools/pw` by
 default). Install it there with `npm i playwright`, then
 `npx playwright install chromium`. `BROWSER=firefox` or `BROWSER=webkit`
-changes the browser, `ROCQ_WEB_BUILD=compat` makes the page pick compat, and
+changes the browser, `ROCQ_WEB_BUILD=compat` or `latest` makes the page pick
+that build (`tests/packages.mjs` then requires that build's packages), and
 `SCREENSHOT=FILE.png` saves a screenshot for the tests that take one.
 `tests/libraries.mjs` and `tests/library_links.mjs` need the network to fetch
 a library from GitHub.

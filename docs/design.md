@@ -63,7 +63,7 @@ c_of_ocaml (see [status.md](status.md)).
 ### Threads and messages
 
 vsrocq's server runs its loop in one thread and checks in another, so that
-it can answer and interrupt while Rocq checks. Both builds have threads
+it can answer and interrupt while Rocq checks. Every build has threads
 (ocaml-emcc's `--threads`, emscripten's pthreads). Rocq checks in the
 program's main thread and the loop runs in a new one (patch 0009): the
 segmented stack of `--jspi` and the CPS stack of `--cps-stack` do not reach
@@ -233,6 +233,12 @@ or to the end. Otherwise vsrocq checks the whole document as it changes
 (`app/src/lib/sentences.ts`). It stops before the first error in the
 diagnostics, since vsrocq checks past errors, and moves the point back
 before an edit.
+
+vsrocq reports its progress with `prover/updateHighlights`: what it
+checked (`processedRange`), the sentence it checks (`processingRange`) and
+the ones waiting (`preparedRange`). The page shows the last two in blue.
+Step by step, the text up to the point is green at once, and what vsrocq
+has not reported checked yet is blue over it.
 
 ### Goals
 
