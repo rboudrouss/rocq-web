@@ -1,6 +1,6 @@
 // About: what rocq-web is, its repository, the version deployed (commits of
-// the site, of the programs and of coq-lsp, written by vite.config.ts) and
-// a summary of its patches of coq-lsp
+// the site, of the programs and of vsrocq, written by vite.config.ts) and
+// a summary of its patches of vsrocq
 import { ExternalLink } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Package } from "./PackagesPanel";
@@ -31,7 +31,7 @@ export function AboutPanel({ packages, build }: { packages: Package[] | null; bu
   return (
     <div className="about">
       <p>
-        rocq-web runs the <Link href="https://rocq-prover.org">Rocq prover</Link> and its language server coq-lsp in
+        rocq-web runs the <Link href="https://rocq-prover.org">Rocq prover</Link> and its language server vsrocq in
         the browser, compiled to WebAssembly. There is no server, the files stay in this browser.
       </p>
       <p>
@@ -49,7 +49,7 @@ export function AboutPanel({ packages, build }: { packages: Package[] | null; bu
         </dd>
         {BUILD.built && BUILD.built !== BUILD.commit && (
           <>
-            <dt>Rocq and coq-lsp</dt>
+            <dt>Rocq and vsrocq</dt>
             <dd>
               built at <Commit repository={REPOSITORY} commit={BUILD.built} />
             </dd>
@@ -59,11 +59,11 @@ export function AboutPanel({ packages, build }: { packages: Package[] | null; bu
         <dd>
           {rocq ?? "…"}, {build} build
         </dd>
-        {BUILD.coqLsp && (
+        {BUILD.vsrocq && (
           <>
-            <dt>coq-lsp</dt>
+            <dt>vsrocq</dt>
             <dd>
-              <Commit repository={BUILD.coqLsp.repository} commit={BUILD.coqLsp.commit} /> of its v9.2 branch
+              <Link href={`${BUILD.vsrocq.repository}/releases/tag/v${BUILD.vsrocq.version}`}>{BUILD.vsrocq.version}</Link>
             </dd>
           </>
         )}
@@ -71,9 +71,9 @@ export function AboutPanel({ packages, build }: { packages: Package[] | null; bu
 
       <h3>What rocq-web changes</h3>
       <p>
-        Rocq and its packages are unmodified. coq-lsp gets {BUILD.patches.length} small patches. Only its libraries are
-        built, for rocq-web&apos;s own server in a Web Worker. The others make any command interruptible and fix how
-        files compiled in the browser are saved and required.
+        Rocq and its packages are unmodified. vsrocq gets {BUILD.patches.length} small patches: its server built as a
+        library, for rocq-web&apos;s own main in a Web Worker, the goals&apos; hypotheses kept apart, and requests to save
+        a checked file as a .vo and to run a command at a point.
       </p>
 
       <h3>Built with</h3>

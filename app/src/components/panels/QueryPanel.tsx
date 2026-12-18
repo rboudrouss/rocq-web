@@ -1,9 +1,12 @@
 import { type FormEvent, useState } from "react";
+import type { Text } from "../../lib/pp";
+import { useColumns } from "../goals/Goals";
+import { PpView } from "../goals/Pp";
 import { OutputLink } from "../ui/OutputLink";
 
 // Queries: a command run at the cursor, the document unchanged
 
-export type QueryResult = { command: string; messages: string[]; error?: string };
+export type QueryResult = { command: string; messages: Text[]; error?: string };
 const commands = ["Search", "About", "Check", "Print", "Locate", "Compute"];
 
 export function QueryPanel({ results, run, output, viewOutput }: {
@@ -13,6 +16,7 @@ export function QueryPanel({ results, run, output, viewOutput }: {
   viewOutput: (path: string) => void;
 }) {
   const [text, setText] = useState("");
+  const [ref, width] = useColumns();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const t = text.trim();
@@ -20,7 +24,7 @@ export function QueryPanel({ results, run, output, viewOutput }: {
     run(/\.\s*$/.test(t) ? t : t + ".");
   };
   return (
-    <div className="query">
+    <div className="query" ref={ref}>
       <form onSubmit={submit}>
         <input
           placeholder="Search _ + _ = _ + _. (at the cursor)"
@@ -43,7 +47,7 @@ export function QueryPanel({ results, run, output, viewOutput }: {
             {r.error && <pre className="error">{r.error}</pre>}
             {r.messages.map((m, j) => (
               <pre className="message" key={j}>
-                {m}
+                <PpView text={m} width={width} />
               </pre>
             ))}
             {written ? (

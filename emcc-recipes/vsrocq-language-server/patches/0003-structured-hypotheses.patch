@@ -1,0 +1,57 @@
+The hypotheses of the goals also as their names, body and type (hyps),
+which rocq-web shows apart (folded, compared with the goals before).
+
+diff --git a/language-server/protocol/proofState.ml b/language-server/protocol/proofState.ml
+index 917d7046..f8255819 100644
+--- a/language-server/protocol/proofState.ml
++++ b/language-server/protocol/proofState.ml
+@@ -36,10 +36,17 @@ type proof_block = {
+   fullyChecked: bool;
+ } [@@deriving yojson]
+ 
++type hyp = {
++  names: string list;
++  def: pp option;
++  ty: pp;
++} [@@deriving yojson]
++
+ type goal = {
+   id: int;
+   name: string option;
+   hypotheses: pp list;
++  hyps: hyp list;
+   goal: pp;
+ } [@@deriving yojson]
+ 
+@@ -88,12 +95,22 @@ let mk_goal env sigma g =
+     pr_letype_env ~goal_concl_style:true env sigma concl
+   in
+   let mk_hyp d = pr_ecompacted_decl env sigma d in
++  let context = compact sigma env in
+   let hyps =
+-    List.rev_map mk_hyp (compact sigma env) in
++    List.rev_map mk_hyp context in
++  let mk_structured d =
++    let names = List.map Names.Id.to_string (get_ids d) in
++    let def, ty = match d with
++      | CompactedDecl.LocalAssum (_, ty) -> None, ty
++      | CompactedDecl.LocalDef (_, c, ty) -> Some (pp_of_rocqpp (pr_leconstr_env ~inctx:true env sigma c)), ty
++    in
++    { names; def; ty = pp_of_rocqpp (pr_letype_env env sigma ty) }
++  in
+   {
+     id;
+     name;
+     hypotheses = List.map pp_of_rocqpp hyps;
++    hyps = List.rev_map mk_structured context;
+     goal = pp_of_rocqpp ccl;
+   }
+ 
+@@ -112,6 +129,7 @@ let mk_goal_diff diff_goal_map env sigma g =
+     id;
+     name;
+     hypotheses = List.rev_map pp_of_rocqpp hyps;
++    hyps = [];
+     goal = pp_of_rocqpp ccl;
+   }
+ 

@@ -1,0 +1,16 @@
+A hover emits no warnings: they went to the document, a deprecated name
+hovered adding its warning to the diagnostics each time.
+
+diff --git a/language-server/dm/queryManager.ml b/language-server/dm/queryManager.ml
+index af884a65..6e403ab8 100644
+--- a/language-server/dm/queryManager.ml
++++ b/language-server/dm/queryManager.ml
+@@ -114,7 +114,7 @@ let hover_of_sentence ~printing pattern = function
+       let sigma, env = context_of_vernac_state ~printing vs in
+       try
+         let ref_or_by_not = parse_entry vs (smart_global) pattern in
+-        Language.Hover.get_hover_contents env sigma ref_or_by_not
++        CWarnings.with_warn "-all" (Language.Hover.get_hover_contents env sigma) ref_or_by_not
+       with e ->
+         let e, info = Exninfo.capture e in
+         log.debug (fun () -> Printf.sprintf "hover on %s failed, showing nothing: %s" pattern (Pp.string_of_ppcmds (CErrors.iprint (e, info))));

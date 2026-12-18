@@ -38,6 +38,7 @@ aside h2 { font-size: 0.8rem; text-transform: uppercase; color: #777; margin: 0.
 /* RocqIDE's colors: checked green, being checked blue */
 .editor .cm-checked { background: #d9f5d9; }
 .editor .cm-processing { background: #d6e9fb; }
+.editor .cm-selectionMatch { background: #f3e3a0; }
 .editor .cm-link { cursor: pointer; text-decoration: underline; color: #1a5fb4; }
 /* coqdoc's comments (** ... *) */
 .editor :is(.cm-doc, .cm-doc-h1, .cm-doc-h2, .cm-doc-h3, .cm-doc-h4) { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-style: normal; text-decoration: none; color: #2b2f36; }
@@ -94,12 +95,17 @@ kbd { font-family: ui-monospace, monospace; font-size: 0.8rem; }
 }
 .outline li button:hover, .modules li button:hover, .problems li button:hover { background: #eef1f6; }
 .kind { color: #7a5fbf; font-size: 0.75rem; }
+.proof-mark { font-size: 0.75rem; color: #b26a00; }
+.proof-mark.proof-error { color: #c62828; }
+.proofs-summary { margin: 0 0 0.4rem; font-size: 0.8rem; }
 
 .packages details { border-bottom: 1px solid #eee; padding: 0.3rem 0; }
 .packages summary { cursor: pointer; font-size: 0.85rem; }
 .packages .synopsis { color: #666; font-size: 0.78rem; margin-left: 1rem; }
 .packages a { font-size: 0.75rem; word-break: break-all; }
 .packages h3 { font-size: 0.75rem; text-transform: uppercase; color: #777; margin: 0.75rem 0 0.25rem; }
+.rocq-choice { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; margin-bottom: 0.5rem; }
+.rocq-choice select { flex: 1; min-width: 0; }
 .add-library { border-bottom: 1px solid #eee; padding-bottom: 0.4rem; margin-bottom: 0.5rem; }
 .add-library h3 { margin-top: 0.25rem; }
 .add-library form { display: flex; gap: 0.3rem; }
@@ -120,7 +126,17 @@ aside.right .tabs { flex: 2; }
 .bar { display: block; width: 100%; text-align: left; border: 0; border-top: 1px solid #999; background: none; padding: 0; margin: 0.25rem 0; font-size: 0.75rem; color: #777; min-height: 0.6rem; }
 .concl, .hyp { white-space: pre; }
 .goals-view { position: relative; }
-.goals-view .diffs { position: absolute; right: 0; top: 0; font-family: system-ui, sans-serif; font-size: 0.75rem; }
+.goals-tools { position: absolute; right: 0; top: 0; display: flex; gap: 0.6rem; align-items: center; font-family: system-ui, sans-serif; font-size: 0.75rem; z-index: 2; }
+.printing { position: relative; }
+.printing-toggle { border: 0; background: none; padding: 0; font: inherit; cursor: pointer; }
+.printing-menu { position: absolute; right: 0; top: 1.3rem; width: 17rem; max-height: 20rem; overflow: auto; background: #fff; border: 1px solid #ccc; border-radius: 4px; padding: 0.4rem; box-shadow: 0 2px 8px #0002; }
+.printing-menu input[type="text"], .printing-menu input:not([type]) { width: 100%; box-sizing: border-box; margin-bottom: 0.3rem; }
+.printing-menu ul { list-style: none; margin: 0; padding: 0; }
+.printing-menu li { display: flex; justify-content: space-between; align-items: center; }
+.printing-menu li.overridden label { font-weight: 600; }
+.printing-menu li input { width: auto; margin: 0 0.3rem 0 0; vertical-align: middle; }
+.printing-menu .unset { border: 0; background: none; padding: 0 0.3rem; cursor: pointer; color: #777; }
+.printing-menu .reset { margin-top: 0.3rem; }
 .goals-count { margin: 0 0 0.25rem; font-size: 0.75rem; }
 .goals-view .diffs input { width: auto; margin: 0; vertical-align: middle; }
 .hyp-name { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: inherit; }
@@ -207,6 +223,7 @@ button.info:hover, button.info[aria-expanded="true"] { color: #3b6fd8; }
   header .update-badge { background: #1f3326; border-color: #3f7a4e; color: #a3dcb0; }
   .editor .cm-checked { background: #1d3b25; }
   .editor .cm-processing { background: #1e3350; }
+  .editor .cm-selectionMatch { background: #5a4c1e; }
   .editor .cm-link { color: #8fbcf0; }
   .editor :is(.cm-doc, .cm-doc-h1, .cm-doc-h2, .cm-doc-h3, .cm-doc-h4) { color: #c8cdd5; }
   .editor :is(.cm-doc-h1, .cm-doc-h2, .cm-doc-h3, .cm-doc-h4), .editor .cm-doc-list { color: #8fbcf0; }
@@ -226,6 +243,9 @@ button.info:hover, button.info[aria-expanded="true"] { color: #3b6fd8; }
   .segmented button[aria-pressed="true"] { background: #3b6fd8; }
   .share-warning { background: #3a321c; }
   .kind { color: #c19ae6; }
+  .proof-mark { color: #e5b567; }
+  .printing-menu { background: #2b303b; border-color: #444b58; }
+  .proof-mark.proof-error { color: #ff7b7b; }
   .diff-added { background: #24502b; }
   .hyp.diff-new { background: #1e3a24; }
   .pp-constr-keyword { color: #c678dd; }

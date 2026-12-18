@@ -1,0 +1,29 @@
+Closed documents dropped over the memory limit with a major collection
+instead of a compaction, many times slower on a heap of gigabytes under
+WebAssembly, whose memory never shrinks anyway; and Rocq's state reset in
+the prover's thread, between its jobs, not while it checks another
+document.
+
+diff --git a/language-server/vsrocqtop/lspManager.ml b/language-server/vsrocqtop/lspManager.ml
+index 250e16b9..d483a3a9 100644
+--- a/language-server/vsrocqtop/lspManager.ml
++++ b/language-server/vsrocqtop/lspManager.ml
+@@ -436,13 +436,13 @@ let purge_invisible_tabs () =
+ let consider_purge_invisible_tabs () =
+   let usage = current_memory_usage () in
+   if usage > !max_memory_usage (* 4G *) then begin
++    log.info (fun () -> Printf.sprintf "memory footprint %d (limit %d)" usage !max_memory_usage);
+     purge_invisible_tabs ();
+     let vst = get_init_state () in
+-    Vernacstate.unfreeze_full_state vst;
+-    Vernacstate.Interp.invalidate_cache ();
+-    Gc.compact ();
+-    let new_usage = current_memory_usage () in
+-    log.info (fun () -> Printf.sprintf "memory footprint %d -> %d (limit %d)" usage new_usage !max_memory_usage);
++    ignore (Dm.ProverThread.eventually_run ~doc_id:(-1) ~name:"purge" (fun () ->
++      Vernacstate.unfreeze_full_state vst;
++      Vernacstate.Interp.invalidate_cache ();
++      Gc.full_major ()))
+   end
+ 
+ let textDocumentDidClose params =

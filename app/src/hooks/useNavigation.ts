@@ -5,6 +5,7 @@ import { type RefObject, useCallback, useEffect, useRef, useState } from "react"
 import type { EditorHandle } from "../components/editor/Editor";
 import type { Package } from "../components/panels/PackagesPanel";
 import type { Position, Range } from "../lib/lsp";
+import { flat } from "../lib/pp";
 import { isRocq } from "../lib/storage";
 import { moduleName, workerUri } from "../lib/workspaces";
 import type { Document } from "./useDocument";
@@ -21,7 +22,7 @@ const declaration = (name: string) =>
     `(^|\\s)((Program\\s+)?(Definition|Lemma|Theorem|Fact|Remark|Corollary|Proposition|Example|Fixpoint|CoFixpoint|Inductive|CoInductive|Variant|Record|Structure|Class|Instance|Let|Axiom|Parameter|Conjecture|Hypothesis|Variable|Ltac2?|Notation|Module)\\s+|\\|\\s*)${name.replace(/[.'\\]/g, "\\$&")}\\b`,
   );
 
-// Where [name] is in [text]: on the range's line when coq-lsp gives one
+// Where [name] is in [text]: on the range's line when vsrocq gives one
 // (it gives the start of the file for some names: a module's), else at its
 // declaration
 function find(text: string, range: Range | null, name?: string): Range {
@@ -148,12 +149,12 @@ export function useNavigation({
       const mine = loc && /^file:\/\/\/workspace\/(.+\.v)$/.exec(loc.uri);
       if (mine) return { target: { file: mine[1] }, range: loc.range, name: short };
       if (loc) return { target: { uri: loc.uri, path: loc.uri.replace(/^file:\/\/\//, "") }, range: loc.range, name: short };
-      // coq-lsp finds neither the definitions of the workspace's files (no
+      // vsrocq finds neither the definitions of the workspace's files (no
       // .glob) nor those in a module (Nat.add_comm): Locate's full name
       // gives the file, the declaration is searched in it
       if (!/^[A-Za-z_]/.test(qualid)) return null;
       const located = await c.run(uri, doc.version.current, p, `Locate ${qualid}.`).catch(() => null);
-      const first = located?.feedback.map(([, m]) => m).join("\n") ?? "";
+      const first = located?.messages.map(([, m]) => flat(m)).join("\n") ?? "";
       const full = /^\s*(?:Constant|Inductive|Constructor|Ltac2?|Module(?: Type)?|Notation|Abbreviation)\s+([\w.']+)/m.exec(first)?.[1];
       const target = full && moduleFile(full);
       return target ? { target, range: null, name: full.split(".").pop() } : null;

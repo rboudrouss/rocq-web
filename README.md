@@ -4,7 +4,7 @@ The [Rocq prover](https://rocq-prover.org) in the browser, with no server.
 
 **[rocq.rboud.com](https://rocq.rboud.com/)**
 
-Rocq 9.2 and its language server [coq-lsp](https://github.com/ejgallego/coq-lsp)
+Rocq 9.2 (or 9.3) and its language server [vsrocq](https://github.com/rocq-prover/vsrocq)
 are compiled to WebAssembly and run on your machine. Your files stay in your
 browser.
 
@@ -24,9 +24,11 @@ files, and the files that Rocq files read with `Extra Dependency` (such as
 rocq-elpi's `.elpi` programs) are kept when a project or a library is
 imported.
 
-57 packages are available and downloaded only when a file requires them,
+56 packages are available and downloaded only when a file requires them,
 among them the standard library, Mathematical Components, Iris, Equations,
-MetaRocq and Flocq. Other libraries can be added from a GitHub repository,
+MetaRocq and Flocq. They come with Rocq 9.2, the newest Rocq they all
+support. The Packages panel can switch to Rocq 9.3 instead, with the
+packages that support it. Other libraries can be added from a GitHub repository,
 an archive or a folder.
 
 The Share button gives a link to the current file or to all files, with
@@ -61,7 +63,7 @@ Safari 18.2+ should work but is untested. The page picks the build by itself.
 
 ## How it works
 
-Rocq and coq-lsp are compiled from OCaml to C by c_of_ocaml, then to
+Rocq and vsrocq are compiled from OCaml to C by c_of_ocaml, then to
 WebAssembly by emscripten, using [ocaml-emcc](https://github.com/rboudrouss/ocaml-emcc).
 Rocq plugins become WebAssembly side modules, loaded on `Declare ML Module`.
 
@@ -75,26 +77,27 @@ More in [docs/design.md](docs/design.md).
 
 - [docs/building.md](docs/building.md) to build the worker, the app and the site, and run the tests
 - [docs/deploying.md](docs/deploying.md) to serve the site, on Cloudflare Pages and R2 or elsewhere
-- [docs/design.md](docs/design.md) for the two builds, plugins, packages and interrupts
+- [docs/design.md](docs/design.md) for the builds, plugins, packages and interrupts
 - [docs/status.md](docs/status.md) for what works in each build and known problems
 
 ## Repository layout
 
 | path | contents |
 |------|----------|
-| `worker/` | the OCaml programs, coq-lsp's server for a Web Worker and Rocq |
+| `worker/` | the OCaml programs, vsrocq's server for a Web Worker and Rocq |
 | `web/` | JavaScript linked into the worker for its messages and files |
 | `app/` | the web app (pnpm, Vite, React, CodeMirror) |
 | `Makefile` | the whole build, from the toolchain to the site |
 | `scripts/` | worker assets, the static site, Cloudflare deployment |
-| `emcc-recipes/` | coq-lsp's sources and the patches applied to it, an ocaml-emcc recipe |
+| `emcc-recipes/` | vsrocq's sources and the patches applied to it, an ocaml-emcc recipe |
 | `tests/` | comparisons with native Rocq, LSP tests, browser tests |
 | `docs/` | the documentation above |
 
 ## License
 
-rocq-web is under the [MIT License](LICENSE), except for
-`emcc-recipes/coq-lsp/patches/` and `worker/lsp_worker.ml`, adapted from
-[coq-lsp](https://github.com/rocq-community/rocq-lsp), which keep its
-license, the LGPL 2.1. Rocq, coq-lsp, the Rocq packages the site serves
-and the tools that build it have their own licenses.
+rocq-web is under the [MIT License](LICENSE).
+`emcc-recipes/vsrocq-language-server/patches/` and `worker/lsp_worker.ml`
+are adapted from [vsrocq](https://github.com/rocq-prover/vsrocq), under its
+MIT license (Copyright INRIA and contributors). Rocq, vsrocq, the Rocq
+packages the site serves and the tools that build it have their own
+licenses.

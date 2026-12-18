@@ -19,7 +19,7 @@ const files = {
   "B.v": "Require Import A.\nCheck a.\n",
   "Sub/C.v": "Definition c := 3.\n",
   "L.v": "Definition l := 1.\n",
-  "D.v": 'Require Import Sub.C.\nFrom Workspace.Sub Require Import C.\nCheck c.\nLoad "L.v".\nCheck l.\n',
+  "D.v": 'Require Import Sub.C.\nFrom Sub Require Import C.\nCheck c.\nLoad "L.v".\nCheck l.\n',
 };
 const browser = await launch();
 const context = await browser.newContext({ acceptDownloads: true });

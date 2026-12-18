@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Compiles each tests/*.v with the native Rocq and with the worker of a
-# build (make full or compat), under node, and compares their outputs:
-#   tests/compare.sh [full|compat] [FILE.v...]
+# build (make full, compat or latest), under node, and compares their outputs:
+#   tests/compare.sh [full|compat|latest] [FILE.v...]
 set -u
 cd "$(dirname "$0")"
-eval "$(make -s -C .. env)"
 build=${1:-full}; shift || true
+eval "$(make -s -C .. env BUILD="$build")"
 out=$PWD/../out/$build
 files=("$@"); [ ${#files[@]} -gt 0 ] || files=(*.v)
 export ROCQ_WEB_PLUGINS=$out/plugins ROCQLIB=${ROCQLIB:-$OPAM_SWITCH_PREFIX/lib/coq}

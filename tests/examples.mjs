@@ -23,6 +23,7 @@ const idle = async (page) => {
   await page.waitForSelector('.status[data-status="Idle"]', { timeout: 600000 });
 };
 const problems = (page) => page.locator(".problems li").allTextContents();
+const errors = (page) => page.locator(".problems li:has(.sev-1)").allTextContents();
 
 const page = await browser.newPage();
 page.on("pageerror", (e) => console.log(`[pageerror] ${e.message}`));
@@ -94,7 +95,8 @@ await docs.first().waitFor({ timeout: 60000 });
 check((await docs.count()) > 10, `the panel lists the Rocq Platform docs (${await docs.count()})`);
 await openFromPanel("Intro Patterns");
 const tutorial = await page.locator("header .file").textContent();
-check(tutorial.endsWith("/tutorial_intro_patterns.v") && (await problems(page)).length === 0, `${tutorial} checked`);
+// (with warnings in a Rocq newer than the docs)
+check(tutorial.endsWith("/tutorial_intro_patterns.v") && (await errors(page)).length === 0, `${tutorial} checked`);
 const rendered = async (c) => (await page.locator(`.cm-content .${c}`).count()) > 0;
 check((await rendered("cm-doc-h1")) && (await rendered("cm-doc-h3")), "its coqdoc comments rendered");
 const title = () => page.locator(".cm-line").first().textContent();

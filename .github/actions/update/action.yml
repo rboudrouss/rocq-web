@@ -1,0 +1,11 @@
+name: Update
+description: The versions the plan job moved (scripts/update.sh), applied and staged
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v8
+      with:
+        name: update
+        path: ${{ runner.temp }}/update
+    - shell: bash
+      run: git apply --index "$RUNNER_TEMP/update/update.patch"

@@ -3,11 +3,11 @@
 # build: the first, middle and last of its modules), with the native Rocq
 # and with the worker of the build under node, and reports those that load
 # natively but not in the worker (a plugin missing or failing):
-#   tests/packages.sh [full|compat] [PACKAGE...]
+#   tests/packages.sh [full|compat|latest] [PACKAGE...]
 set -u
 cd "$(dirname "$0")/.."
-eval "$(make -s env)"
 build=${1:-full}; shift || true
+eval "$(make -s env BUILD="$build")"
 out=$PWD/out/$build
 export ROCQ_WEB_PLUGINS=$out/plugins ROCQLIB=$OPAM_SWITCH_PREFIX/lib/coq
 # the minor heap of the web worker (scripts/assets.mjs)

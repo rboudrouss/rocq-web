@@ -8,7 +8,3 @@ val load_packages : dir:string -> string list -> unit
 
 val install : dir:string -> unit
 (** [install ~dir] makes [Declare ML Module] load plugins from [dir]. *)
-
-val interrupted : unit -> bool
-(** Whether the page asked to interrupt Rocq since the last call (the flag
-    of web/rocq-web-io.js). *)

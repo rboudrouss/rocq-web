@@ -1,0 +1,97 @@
+In continuous mode, the proof view of the sentence asked for is sent when
+its checking ends, even if it was asked for while it was checked: the
+observed sentence is read then, not when its checking started.
+
+diff --git a/language-server/dm/checkingManager.ml b/language-server/dm/checkingManager.ml
+index 66cefcab..a92dc834 100644
+--- a/language-server/dm/checkingManager.ml
++++ b/language-server/dm/checkingManager.ml
+@@ -71,7 +71,6 @@ type event =
+       task : ExecutionManager.prepared_task;
+       tasks : ExecutionManager.prepared_task list;
+       block : bool;
+-      proof_view_event : event Sel.Event.t list;
+     }
+   | ExecutionManagerEvent of ExecutionManager.event
+   | InterpretTo of Settings.Mode.t * interp_target
+@@ -111,9 +110,9 @@ let mk_execution_event background event =
+   let priority = if background then None else Some PriorityManager.execution in
+   Sel.now ?priority event
+ 
+-let mk_execution_promise_event background id started proof_view_event p k task tasks block =
++let mk_execution_promise_event background id started p k task tasks block =
+   let priority = if background then None else Some (-100) in
+-  Sel.On.promise ?priority p (fun result -> ExecutePromise { result = k result; id; started; task; tasks; block; proof_view_event; })
++  Sel.On.promise ?priority p (fun result -> ExecutePromise { result = k result; id; started; task; tasks; block })
+ 
+ let mk_block_on_error_event last_range error_id background =
+   let update_goal_view = [ mk_proof_view_event error_id ] in
+@@ -522,7 +521,18 @@ let execution_finished st id started ~diagnostics block_events =
+   let pv_event = mk_proof_view_event id in
+   { state; events = [ pv_event ] @ block_events; notification = None }
+ 
+-let post_execute document st id started background proof_view_event task tasks block vst_for_next_task events exec_error ~diagnostics =
++let post_execute document st id started background task tasks block vst_for_next_task events exec_error ~diagnostics =
++  let proof_view_event =
++    (*When in continuous mode we always check if we should update the goal view *)
++    if background then begin
++      match st.observe_id with
++      | Top -> []
++      | Id o_id ->
++          let s_id = ExecutionManager.get_id_of_executed_task task in
++          if o_id = s_id then [ mk_proof_view_event s_id ] else []
++    end
++    else []
++  in
+   let st, tasks, block_events =
+     match (block, exec_error) with
+     | false, _ | _, None ->
+@@ -546,17 +556,6 @@ let post_execute document st id started background proof_view_event task tasks b
+ 
+ let execute document st id vst_for_next_task started task tasks background block =
+   let time = Unix.gettimeofday () -. started in
+-  let proof_view_event =
+-    (*When in continuous mode we always check if we should update the goal view *)
+-    if background then begin
+-      match st.observe_id with
+-      | Top -> []
+-      | Id o_id ->
+-          let s_id = ExecutionManager.get_id_of_executed_task task in
+-          if o_id = s_id then [ mk_proof_view_event s_id ] else []
+-    end
+-    else []
+-  in
+   match Document.get_sentence document id with
+   | None ->
+       log.debug (fun () -> Printf.sprintf "ExecuteToLoc %d stops after %2.3f, sentences invalidated" (Stateid.to_int id) time);
+@@ -569,15 +568,15 @@ let execute document st id vst_for_next_task started task tasks background block
+       match result with
+       | Done { updates; vs = vst_for_next_task; events; exec_error } ->
+         let diagnostics = updates_change_diagnostics document updates in
+-        updates, post_execute document st id started background proof_view_event task tasks block vst_for_next_task events exec_error ~diagnostics
++        updates, post_execute document st id started background task tasks block vst_for_next_task events exec_error ~diagnostics
+       | WillDo (promise, k) ->
+-        let event = mk_execution_promise_event background id started proof_view_event promise k task tasks block in
++        let event = mk_execution_promise_event background id started promise k task tasks block in
+         let exec_event_cancel_handle = Some (Sel.Event.get_cancellation_handle event) in
+         let st = { st with exec_event_cancel_handle } in
+         [], { state = Some (st, no_view_update); events = [event];  notification=None }
+ 
+-let execute_promise document st id started background proof_view_event task tasks block { ExecutionManager.updates; vs = vst_for_next_task; events; exec_error } =
+-  updates, post_execute document st id started background proof_view_event task tasks block vst_for_next_task events exec_error ~diagnostics:(updates_change_diagnostics document updates)
++let execute_promise document st id started background task tasks block { ExecutionManager.updates; vs = vst_for_next_task; events; exec_error } =
++  updates, post_execute document st id started background task tasks block vst_for_next_task events exec_error ~diagnostics:(updates_change_diagnostics document updates)
+ 
+ let handle_execution_manager_event document st ev =
+   let id, document_update, execution_state_update, events =
+@@ -646,8 +645,8 @@ let handle_event ~uri ~printing document st ev =
+   match ev with
+   | Execute { id; vst_for_next_task; started; task; tasks } ->
+       execute document st id vst_for_next_task started task tasks background block_on_first_error
+-  | ExecutePromise { id; started; result; proof_view_event; task; tasks; block } ->
+-      execute_promise document st id started background proof_view_event task tasks block result
++  | ExecutePromise { id; started; result; task; tasks; block } ->
++      execute_promise document st id started background task tasks block result
+   | ExecutionManagerEvent ev -> handle_execution_manager_event document st ev
+   | Observe id ->
+       let state, events = observe document st id ~block_on_first_error ~background in

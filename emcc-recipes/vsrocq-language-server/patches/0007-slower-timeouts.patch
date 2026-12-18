@@ -1,0 +1,37 @@
+The time given to Rocq for the requests answered at once (hover, queries,
+the proof view...), 10 times longer: Rocq compiled to WebAssembly is
+several times slower than native code, and a request that times out gives
+nothing.
+
+diff --git a/language-server/dm/proverThread.ml b/language-server/dm/proverThread.ml
+index b1229d84..5e5ababf 100644
+--- a/language-server/dm/proverThread.ml
++++ b/language-server/dm/proverThread.ml
+@@ -142,10 +142,13 @@ let enqueue_now ~doc_id ~name f =
+   Mutex.unlock jobs_mutex;
+   (result, token)
+ 
++(* Rocq compiled to WebAssembly is several times slower than native code *)
++let slowdown = 10.
++
+ let try_run ~doc_id ~name ~timeout f =
+   log.debug (fun () -> "main: run");
+   let result, token = enqueue_now ~doc_id ~name f in
+-  busy_wait timeout result token
++  busy_wait (timeout *. slowdown) result token
+ 
+ let eventually_run ~doc_id ~name f =
+   log.debug (fun () -> "main: eventually_run");
+diff --git a/language-server/dm/queryManager.ml b/language-server/dm/queryManager.ml
+index 0a753633..af884a65 100644
+--- a/language-server/dm/queryManager.ml
++++ b/language-server/dm/queryManager.ml
+@@ -361,7 +361,7 @@ let print ~doc_id ~printing ~vs ~pattern =
+   to_types_error
+ 
+ let run ~doc_id ~printing ~vs ~command =
+-  ProverThread.try_run ~doc_id ~name:"run" ~timeout:60. (fun () -> run ~printing ~vs ~command) |>
++  ProverThread.try_run ~doc_id ~name:"run" ~timeout:6. (fun () -> run ~printing ~vs ~command) |>
+   function
+   | Terminated x -> Ok x
+   | Interrupted -> Error ({message = "Interrupted"; code=None})

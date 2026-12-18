@@ -2,9 +2,10 @@
 // and the part being checked.
 import { autocompletion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { codeFolding, defaultHighlightStyle, foldGutter, foldKeymap, foldService, syntaxHighlighting } from "@codemirror/language";
 import { type Diagnostic as CmDiagnostic, lintGutter, setDiagnostics } from "@codemirror/lint";
 import { Compartment, EditorState, StateEffect, StateField, type Text } from "@codemirror/state";
+import { highlightSelectionMatches } from "@codemirror/search";
 import { Decoration, EditorView, highlightActiveLine, hoverTooltip, keymap, lineNumbers } from "@codemirror/view";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import type { CompletionItem, Diagnostic, Hover, Position, Range } from "../../lib/lsp";
@@ -12,6 +13,7 @@ import { oneDark } from "@codemirror/theme-one-dark";
 import { rocq } from "../../lib/rocq-syntax";
 import { ctrlLink } from "./link";
 import { type Theme, onTheme, theme } from "../../lib/theme";
+import { unicode } from "../../lib/unicode";
 
 // the system's dark mode, when the editor is created
 const colors = (t: Theme) => (t === "dark" ? oneDark : syntaxHighlighting(defaultHighlightStyle));
@@ -22,6 +24,8 @@ export type EditorHandle = {
   setProcessing: (r: Range[]) => void;
   // The text checked, up to [p] (null: not shown)
   setChecked: (p: Position | null) => void;
+  // What can be folded (sections, modules, proofs)
+  setFolds: (r: Range[]) => void;
   // Selects a range (its start when [r] is a position) and shows it (in
   // the middle of the editor, or scrolled just enough: center false)
   goTo: (r: Range | Position, center?: boolean) => void;
@@ -99,6 +103,24 @@ const checked = StateField.define({
   provide: (f) => EditorView.decorations.from(f),
 });
 
+// [from, to): folded from the end of from's line
+const setFoldsEffect = StateEffect.define<Range[]>();
+const folds = StateField.define<[number, number][]>({
+  create: () => [],
+  update(fs, tr) {
+    fs = tr.docChanged ? fs.map(([a, b]) => [tr.changes.mapPos(a), tr.changes.mapPos(b)]) : fs;
+    for (const e of tr.effects)
+      if (e.is(setFoldsEffect)) fs = e.value.map((r) => [offset(tr.state.doc, r.start), offset(tr.state.doc, r.end)]);
+    return fs;
+  },
+});
+const foldable = foldService.of((state, lineStart, lineEnd) => {
+  let found: { from: number; to: number } | null = null;
+  for (const [a, b] of state.field(folds))
+    if (a >= lineStart && a <= lineEnd && b > lineEnd && (!found || b > found.to)) found = { from: lineEnd, to: b };
+  return found;
+});
+
 const position = (doc: Text, pos: number): Position => {
   const line = doc.lineAt(pos);
   return { line: line.number - 1, character: pos - line.from };
@@ -112,14 +134,18 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
   const callbacks = useRef(props);
   callbacks.current = props;
 
-  // coq-lsp's completions: identifiers, and after a backslash unicode
-  // symbols (\to), with their edit
+  // vsrocq's completions (identifiers), and after a backslash unicode
+  // symbols (\to)
   const complete = async (ctx: CompletionContext): Promise<CompletionResult | null> => {
-    const word = ctx.matchBefore(/\\?[A-Za-z0-9_'.]*/);
+    const symbol = ctx.matchBefore(/\\[A-Za-z0-9_^<>=-]*/);
+    if (symbol)
+      return {
+        from: symbol.from,
+        options: Object.entries(unicode).map(([name, s]) => ({ label: `\\${name}`, detail: s, apply: s })),
+      };
+    const word = ctx.matchBefore(/[A-Za-z0-9_'.]*/);
     if (!word || (word.from === word.to && !ctx.explicit)) return null;
-    // coq-lsp gives unicode symbols at the position following the backslash
-    const at = ctx.state.doc.sliceString(word.from, word.from + 1) === "\\" ? word.from + 1 : ctx.pos;
-    const items = (await callbacks.current.complete?.(position(ctx.state.doc, at))) ?? [];
+    const items = (await callbacks.current.complete?.(position(ctx.state.doc, ctx.pos))) ?? [];
     if (items.length === 0) return null;
     return {
       from: word.from,
@@ -153,6 +179,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
           EditorView.lineWrapping,
           history(),
           highlightActiveLine(),
+          highlightSelectionMatches({ highlightWordAroundCursor: true, wholeWords: true }),
           keymap.of([
             ...Object.keys(callbacks.current.keys ?? {}).map((key) => ({
               key,
@@ -171,6 +198,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
             },
             ...defaultKeymap,
             ...historyKeymap,
+            ...foldKeymap,
           ]),
           EditorView.domEventHandlers({
             mousedown: (e, v) => {
@@ -187,6 +215,10 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
           themed.of(colors(theme())),
           callbacks.current.plain ? [] : rocq,
           lintGutter(),
+          folds,
+          foldable,
+          codeFolding(),
+          foldGutter({ foldingChanged: (u) => u.transactions.some((t) => t.effects.some((e) => e.is(setFoldsEffect))) }),
           // (the part being checked shown over the part checked: inside it)
           processing,
           checked,
@@ -240,12 +272,25 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
       const v = view.current;
       if (!v) return;
       const doc = v.state.doc;
-      const cm: CmDiagnostic[] = ds.map((d) => ({
-        from: offset(doc, d.range.start),
-        to: Math.max(offset(doc, d.range.end), offset(doc, d.range.start)),
-        severity: severities[d.severity] ?? "info",
-        message: d.message,
-      }));
+      const cm: CmDiagnostic[] = ds.map((d) => {
+        const from = offset(doc, d.range.start);
+        const fixes = d.code === "quickfix-replace" ? (d.data ?? []) : [];
+        return {
+          from,
+          to: Math.max(offset(doc, d.range.end), from),
+          severity: severities[d.severity] ?? "info",
+          message: d.message,
+          // (the fix's place from the diagnostic's, which follows the edits)
+          actions: fixes.map((f) => {
+            const start = offset(doc, f.range.start) - from;
+            const length = offset(doc, f.range.end) - offset(doc, f.range.start);
+            return {
+              name: `Replace with ${f.text}`,
+              apply: (v: EditorView, at: number) => v.dispatch({ changes: { from: at + start, to: at + start + length, insert: f.text } }),
+            };
+          }),
+        };
+      });
       v.dispatch(setDiagnostics(v.state, cm));
     },
     setProcessing(rs) {
@@ -253,6 +298,9 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
     },
     setChecked(p) {
       view.current?.dispatch({ effects: setCheckedEffect.of(p) });
+    },
+    setFolds(r) {
+      view.current?.dispatch({ effects: setFoldsEffect.of(r) });
     },
     goTo(r, center = true) {
       const v = view.current;

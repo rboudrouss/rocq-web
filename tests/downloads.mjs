@@ -33,10 +33,10 @@ context.on("requestfailed", done);
 const t0 = Date.now();
 const error = await page.evaluate(async () => {
   const c = window.rocq, uri = "file:///workspace/T.v";
-  c.open(uri, "From MetaRocq Require Import Common.EnvironmentReflect.\n", 1);
-  await c.saveVo(uri, 1).catch(() => {});
-  const g = await c.goals(uri, 1, { line: 0, character: 2 }, "After", "Str");
-  return g?.error ?? null;
+  const text = "From MetaRocq Require Import Common.EnvironmentReflect.";
+  c.open(uri, text, 1);
+  const g = await c.goals(uri, 1, { line: 0, character: text.length });
+  return g.error ?? null;
 });
 let failed = 0;
 const check = (ok, what) => {
