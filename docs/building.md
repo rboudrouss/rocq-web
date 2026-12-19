@@ -79,7 +79,7 @@ OCaml program built with ocaml-emcc.
 | `latest` | as full | as full |
 
 The page picks full or compat at startup, latest instead of full when the
-Packages panel asks for the latest Rocq. `?build=full`, `?build=compat` or
+header's version menu asks for the latest Rocq. `?build=full`, `?build=compat` or
 `?build=latest` in the URL forces it. [design.md](design.md) explains the difference.
 
 | variable | effect |

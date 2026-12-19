@@ -27,8 +27,8 @@ full and compat have the stable Rocq: the newest Rocq that every library of
 `.github/opam/libraries` supports, each library at its newest version for
 it. A third build, latest, has the newest Rocq and the libraries that
 support it, at their newest versions. It is built as full only, so a
-browser without JSPI or memory64 has the stable Rocq. The Packages panel
-switches between the two (`rocq-web:rocq` in local storage), and
+browser without JSPI or memory64 has the stable Rocq. The version menu of
+the header switches between the two (`rocq-web:rocq` in local storage), and
 `?build=latest` forces latest. `.github/opam/resolve.sh` picks the versions
 of both.
 

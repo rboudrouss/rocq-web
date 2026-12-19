@@ -27,8 +27,8 @@ imported.
 56 packages are available and downloaded only when a file requires them,
 among them the standard library, Mathematical Components, Iris, Equations,
 MetaRocq and Flocq. They come with Rocq 9.2, the newest Rocq they all
-support. The Packages panel can switch to Rocq 9.3 instead, with the
-packages that support it. Other libraries can be added from a GitHub repository,
+support. The header can switch to Rocq 9.3 instead, with the
+packages that support it (the others greyed out in the Packages panel). Other libraries can be added from a GitHub repository,
 an archive or a folder.
 
 The Share button gives a link to the current file or to all files, with
