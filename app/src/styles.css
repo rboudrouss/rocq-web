@@ -104,8 +104,7 @@ kbd { font-family: ui-monospace, monospace; font-size: 0.8rem; }
 .packages .synopsis { color: #666; font-size: 0.78rem; margin-left: 1rem; }
 .packages a { font-size: 0.75rem; word-break: break-all; }
 .packages h3 { font-size: 0.75rem; text-transform: uppercase; color: #777; margin: 0.75rem 0 0.25rem; }
-.rocq-choice { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; margin-bottom: 0.5rem; }
-.rocq-choice select { flex: 1; min-width: 0; }
+.packages details.unavailable { opacity: 0.45; }
 .add-library { border-bottom: 1px solid #eee; padding-bottom: 0.4rem; margin-bottom: 0.5rem; }
 .add-library h3 { margin-top: 0.25rem; }
 .add-library form { display: flex; gap: 0.3rem; }

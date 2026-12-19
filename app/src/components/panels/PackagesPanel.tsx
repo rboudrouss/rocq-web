@@ -1,11 +1,10 @@
 // Packages: the libraries the user added (hooks/useLibraries.ts: from
 // GitHub, an archive or a folder, each a workspace of its own), a form to add one,
-// the build's packages (scripts/assets.mjs's packages.json), and the Rocq
-// they come with, stable or latest
+// the build's packages (scripts/assets.mjs's packages.json), and those of
+// the stable Rocq that the latest lacks
 import { FolderInput, FolderOpen, Link, PackagePlus, Trash2, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchable, type Libraries, linkSource } from "../../hooks/useLibraries";
-import { type Build, canRunLatest, chooseRocq, type Rocq } from "../../lib/detect";
 
 export type Package = {
   name: string;
@@ -22,8 +21,8 @@ export const requireLine = (module: string) => {
 };
 
 type Props = {
-  build: Build;
   packages: Package[] | null;
+  unavailable: Package[];
   libs: Libraries;
   insert: (line: string) => void;
   // (the folder of a library shown in the Files panel)
@@ -61,47 +60,7 @@ function Modules({ modules, insert }: { modules: string[]; insert: (line: string
   );
 }
 
-type Offered = { rocq: string; packages: number };
-
-async function offered(build: Build): Promise<Offered | null> {
-  const r = await fetch(`${import.meta.env.BASE_URL}rocq/${build}/packages.json`);
-  if (!r.ok) return null;
-  const packages: Package[] = await r.json();
-  const rocq = packages.find((p) => p.name === "rocq-core")?.version;
-  return rocq ? { rocq, packages: packages.length } : null;
-}
-
-// (shown when the site has the latest build)
-function RocqChoice({ build }: { build: Build }) {
-  const [builds, setBuilds] = useState<Record<Rocq, Offered | null> | null>(null);
-  useEffect(() => {
-    const stable = build === "latest" ? "full" : build;
-    Promise.all([offered(stable), offered("latest")])
-      .then(([s, l]) => setBuilds({ stable: s, latest: l }))
-      .catch(() => {});
-  }, [build]);
-  if (!builds?.stable || !builds.latest) return null;
-  const latestHere = canRunLatest();
-  return (
-    <label className="rocq-choice">
-      Rocq
-      <select
-        value={build === "latest" ? "latest" : "stable"}
-        onChange={(e) => chooseRocq(e.target.value as Rocq)}
-        title="The stable Rocq is the newest that every package supports; the latest Rocq comes with the packages that support it. Rocq starts again with the other."
-      >
-        <option value="stable">
-          {builds.stable.rocq}, all {builds.stable.packages} packages
-        </option>
-        <option value="latest" disabled={!latestHere}>
-          {builds.latest.rocq}, latest, {builds.latest.packages} packages{latestHere ? "" : " (needs JSPI)"}
-        </option>
-      </select>
-    </label>
-  );
-}
-
-export function PackagesPanel({ build, packages, libs, insert, showFolder, shareLibrary, focusAdd }: Props) {
+export function PackagesPanel({ packages, unavailable, libs, insert, showFolder, shareLibrary, focusAdd }: Props) {
   const [filter, setFilter] = useState("");
   const [spec, setSpec] = useState("");
   const specInput = useRef<HTMLInputElement>(null);
@@ -113,7 +72,11 @@ export function PackagesPanel({ build, packages, libs, insert, showFolder, share
   }, [focusAdd]);
 
   const f = filter.toLowerCase();
-  const shown = useMemo(() => filtered(packages ?? [], f, (p) => `${p.name} ${p.synopsis}`), [packages, f]);
+  const shown = useMemo(() => {
+    const all = [...(packages ?? []), ...unavailable].sort((a, b) => a.name.localeCompare(b.name));
+    return filtered(all, f, (p) => `${p.name} ${p.synopsis}`);
+  }, [packages, unavailable, f]);
+  const missing = useMemo(() => new Set(unavailable), [unavailable]);
   const added = filtered(libs.libraries, f, (l) => `${l.folder} ${l.source}`, true);
 
   const submit = () => {
@@ -124,7 +87,6 @@ export function PackagesPanel({ build, packages, libs, insert, showFolder, share
 
   return (
     <div className="packages">
-      <RocqChoice build={build} />
       <section className="add-library">
         <h3>Add a library</h3>
         <form
@@ -223,7 +185,12 @@ export function PackagesPanel({ build, packages, libs, insert, showFolder, share
       ) : (
         <>
           {shown.map(({ p, modules, open }) => (
-            <details key={p.name} open={open || undefined}>
+            <details
+              key={p.name}
+              open={open || undefined}
+              className={missing.has(p) ? "unavailable" : undefined}
+              title={missing.has(p) ? "Not available with this Rocq version" : undefined}
+            >
               <summary>
                 <b>{p.name}</b> <span className="muted">{p.version}</span>
                 <div className="synopsis">{p.synopsis}</div>
@@ -234,7 +201,11 @@ export function PackagesPanel({ build, packages, libs, insert, showFolder, share
                 </a>
               )}
               {p.depends.length > 0 && <div className="muted">needs {p.depends.join(", ")}</div>}
-              <Modules modules={modules} insert={insert} />
+              {missing.has(p) ? (
+                <p className="muted">Not available with this Rocq version.</p>
+              ) : (
+                <Modules modules={modules} insert={insert} />
+              )}
             </details>
           ))}
         </>

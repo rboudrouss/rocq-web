@@ -33,6 +33,7 @@ import { useNavigation } from "./hooks/useNavigation";
 import { openedSpecs, useOpenLink } from "./hooks/useOpenLink";
 import { usePersistentState } from "./hooks/usePersistentState";
 import { useQueries } from "./hooks/useQueries";
+import { useRocqBuilds } from "./hooks/useRocqBuilds";
 import { useRocqSession } from "./hooks/useRocqSession";
 import { useWorkspace } from "./hooks/useWorkspace";
 import { pickBuild } from "./lib/detect";
@@ -57,6 +58,12 @@ export function App() {
   const { lines, log } = useLog();
   const ws = useWorkspace(log);
   const session = useRocqSession({ build, ws, log });
+  const builds = useRocqBuilds(build);
+  const unavailable = useMemo(() => {
+    if (build !== "latest" || !builds) return [];
+    const here = new Set(builds.latest.map((p) => p.name));
+    return builds.stable.filter((p) => !here.has(p.name));
+  }, [build, builds]);
   const editor = useRef<EditorHandle>(null);
   const mobile = useMobile();
   const doc = useDocument({ session, ws, editor, log, peek: mobile });
@@ -241,6 +248,8 @@ export function App() {
   return (
     <div className={["app", embedded && "embed", mobile && "mobile", keyboard && "keyboard"].filter(Boolean).join(" ")}>
       <Header
+        build={build}
+        builds={builds}
         status={session.status}
         fetching={session.fetching}
         file={active}
@@ -314,8 +323,8 @@ export function App() {
           </div>
           <div className="sidebar" hidden={shown !== "packages"}>
             <PackagesPanel
-              build={build}
               packages={session.packages}
+              unavailable={unavailable}
               libs={libs}
               insert={closing(insertLine)}
               showFolder={showFolder}

@@ -16,8 +16,11 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import type { Move } from "../../hooks/useDocument";
+import type { RocqBuilds } from "../../hooks/useRocqBuilds";
+import type { Build } from "../../lib/detect";
 import { navLabel } from "../../lib/keys";
 import { useTheme } from "../../lib/theme";
+import { RocqChoice } from "./RocqChoice";
 import { type TemporaryActions, TemporaryBadge } from "./TemporaryBadge";
 import { UpdateBadge } from "./UpdateBadge";
 
@@ -30,6 +33,9 @@ export const moves: [Move, string, typeof ArrowDown, string][] = [
 ];
 
 type Props = {
+  build: Build;
+  // (null: one Rocq only, or not known yet)
+  builds: RocqBuilds | null;
   status: string;
   fetching: { path: string; files: number; bytes: number } | null;
   file: string;
@@ -65,6 +71,7 @@ export function Header(p: Props) {
       <option value="all">Check as you type</option>
     </select>
   );
+  const rocq = p.builds && !p.embedded && <RocqChoice build={p.build} builds={p.builds} />;
   const actions = p.embedded ? (
     <button onClick={p.openFull} title="This file in rocq-web, in a new tab">
       Open in rocq-web ↗
@@ -105,6 +112,7 @@ export function Header(p: Props) {
         </button>
         {menu && (
           <div className="menu" onClick={(e) => e.target instanceof HTMLButtonElement && setMenu(false)}>
+            {rocq}
             {mode}
             {actions}
             <button onClick={p.help}>Keyboard shortcuts</button>
@@ -118,6 +126,7 @@ export function Header(p: Props) {
       <h1>rocq-web</h1>
       {p.temporary && <TemporaryBadge actions={p.temporary} />}
       <UpdateBadge />
+      {rocq}
       <span className="status" data-status={p.status}>
         {p.status}
       </span>
