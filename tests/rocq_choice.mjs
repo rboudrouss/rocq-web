@@ -1,6 +1,6 @@
-// The Rocq of the Packages panel: stable by default, latest once chosen
-// (the page starts again with the latest build), kept after a reload, and
-// back to stable.
+// The Rocq of the header's version menu: stable by default, latest once
+// chosen (the page starts again with the latest build, the Packages panel
+// greys out the packages it lacks), kept after a reload, and back to stable.
 //   node tests/rocq_choice.mjs
 import { launch } from "./launch.mjs";
 
@@ -31,13 +31,12 @@ const rocq = async () => {
   await show("About rocq-web", ".about");
   return page.locator(".about dt:text-is('Rocq') + dd").innerText();
 };
-const choice = page.locator(".rocq-choice select");
+const choice = page.locator("header select.rocq-choice");
 
 await page.goto(url);
 await ready();
 check(workers.at(-1) === "full", `stable by default: the full build (${workers.join(", ")})`);
 const stable = await rocq();
-await packages();
 const options = await choice.locator("option").allInnerTexts();
 check(options.length === 2 && (await choice.inputValue()) === "stable", `two Rocqs, stable chosen: ${options.join(" | ")}`);
 
@@ -47,14 +46,15 @@ check(workers.at(-1) === "latest", `latest chosen: the latest build (${workers.j
 const latest = await rocq();
 check(latest !== stable && latest.includes("latest"), `About: ${stable} then ${latest}`);
 await packages();
-const first = page.locator(".packages details").first();
-check((await choice.inputValue()) === "latest" && (await first.count()) === 1, "the panel shows latest and its packages");
+const available = await page.locator(".packages details:not(.unavailable)").count();
+const unavailable = await page.locator(".packages details.unavailable").count();
+check((await choice.inputValue()) === "latest" && available > 0, "the menu shows latest, the panel its packages");
+check(unavailable > 0, `the packages it lacks greyed out (${unavailable})`);
 
 await page.reload();
 await ready();
 check(workers.at(-1) === "latest", "kept after a reload");
 
-await packages();
 await Promise.all([page.waitForEvent("load"), choice.selectOption("stable")]);
 await ready();
 check(workers.at(-1) === "full" && (await rocq()) === stable, "and back to stable");
