@@ -1,0 +1,120 @@
+The prover's jobs run in a thread the program gives (ProverThread.run_jobs):
+vsrocqtop creates one, as before, while rocq-web runs them in its main
+thread, the only one whose deep recursions go on new stacks (ocaml-emcc's
+segmented stack does not reach the callbacks from C that threads start
+with).
+
+diff --git a/language-server/dm/proverThread.ml b/language-server/dm/proverThread.ml
+index 5e5ababf..d4b61617 100644
+--- a/language-server/dm/proverThread.ml
++++ b/language-server/dm/proverThread.ml
+@@ -55,43 +55,39 @@ let jobs : jobs = { running = None; queue = Queue.create () }
+ let jobs_mutex = Mutex.create ()
+ let jobs_condition = Condition.create ()
+ 
+-let _runner =
+-  Thread.create
+-    (fun () ->
+-      while true do
+-        (* get a job *)
+-        let Job (doc_id , name, task, resolver, token, retry) =
+-          Mutex.lock jobs_mutex;
+-          while Queue.is_empty jobs.queue do
+-            Condition.wait jobs_condition jobs_mutex
+-          done;
+-          let rc = Queue.pop jobs.queue in
+-          jobs.running <- Some rc;
+-          Condition.signal jobs_condition;
+-          Mutex.unlock jobs_mutex;
+-          rc
+-        in
+-
+-        (* run the job *)
+-        log.debug (fun () -> Printf.sprintf "runner: job begins: %s" name);
+-        match task token with
+-        | Interrupted when !retry ->
+-            Mutex.lock jobs_mutex;
+-            log.debug (fun () -> Printf.sprintf "runner: postponing running job: %s" name);
+-            jobs.running <- None;
+-            Queue.enqueue (Job (doc_id , name, task, resolver, Memprof_limits.Token.create (), ref false)) jobs.queue;
+-            Condition.signal jobs_condition;
+-            Mutex.unlock jobs_mutex
+-        | x ->
+-            Mutex.lock jobs_mutex;
+-            log.debug (fun () -> Printf.sprintf "runner: job ends: %s" name);
+-            resolver x;
+-            jobs.running <- None;
+-            Condition.signal jobs_condition;
+-            Mutex.unlock jobs_mutex
+-
+-      done)
+-    ()
++let run_jobs () =
++  while true do
++    (* get a job *)
++    let Job (doc_id , name, task, resolver, token, retry) =
++      Mutex.lock jobs_mutex;
++      while Queue.is_empty jobs.queue do
++        Condition.wait jobs_condition jobs_mutex
++      done;
++      let rc = Queue.pop jobs.queue in
++      jobs.running <- Some rc;
++      Condition.signal jobs_condition;
++      Mutex.unlock jobs_mutex;
++      rc
++    in
++
++    (* run the job *)
++    log.debug (fun () -> Printf.sprintf "runner: job begins: %s" name);
++    match task token with
++    | Interrupted when !retry ->
++        Mutex.lock jobs_mutex;
++        log.debug (fun () -> Printf.sprintf "runner: postponing running job: %s" name);
++        jobs.running <- None;
++        Queue.enqueue (Job (doc_id , name, task, resolver, Memprof_limits.Token.create (), ref false)) jobs.queue;
++        Condition.signal jobs_condition;
++        Mutex.unlock jobs_mutex
++    | x ->
++        Mutex.lock jobs_mutex;
++        log.debug (fun () -> Printf.sprintf "runner: job ends: %s" name);
++        resolver x;
++        jobs.running <- None;
++        Condition.signal jobs_condition;
++        Mutex.unlock jobs_mutex
++  done
+ 
+ let interrupt_job_if ~doc_id (Job(id,_,_,_,token,_)) = if id = doc_id then Memprof_limits.Token.set token
+ 
+diff --git a/language-server/dm/proverThread.mli b/language-server/dm/proverThread.mli
+index d8b133a0..73ce1084 100644
+--- a/language-server/dm/proverThread.mli
++++ b/language-server/dm/proverThread.mli
+@@ -54,6 +54,9 @@ val run :
+   ('a,Pp.t) Result.t
+ (** [run ~doc_id thunk] runs [thunk] and waits for its completion. *)
+ 
++val run_jobs : unit -> unit
++(** [run_jobs ()] runs the jobs, forever, in a thread the program gives *)
++
+ val interrupt : doc_id:Types.document_id -> unit
+ (** [interrupt ~doc_id] interrupts the runnign thunk only if it runs for [~doc_id] *)
+ 
+diff --git a/language-server/vsrocqtop/vsrocqtop.ml b/language-server/vsrocqtop/vsrocqtop.ml
+index 68543cd2..aed91fc7 100644
+--- a/language-server/vsrocqtop/vsrocqtop.ml
++++ b/language-server/vsrocqtop/vsrocqtop.ml
+@@ -51,6 +51,7 @@ let _ =
+   Safe_typing.allow_delayed_constants := true; (* Needed to delegate or skip proofs *)
+   Flags.load_vos_libraries := true;
+   Sys.(set_signal sigint Signal_ignore);
++  ignore (Thread.create Dm.ProverThread.run_jobs ());
+   loop ()
+ [%%else]
+ 
+@@ -69,5 +70,6 @@ let () =
+   Safe_typing.allow_delayed_constants := true; (* Needed to delegate or skip proofs *)
+   load_vos := true;
+   Sys.(set_signal sigint Signal_ignore);
++  ignore (Thread.create Dm.ProverThread.run_jobs ());
+   loop ()
+ [%%endif]

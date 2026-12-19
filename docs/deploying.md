@@ -4,16 +4,15 @@ The site is static. `make dist` writes it to `dist/` once the builds are
 made ([building.md](building.md)). Any host works if it does the following.
 
 - **Cross-origin isolation.** Send `Cross-Origin-Opener-Policy: same-origin`
-  and `Cross-Origin-Embedder-Policy: require-corp`. The page shares memory
-  with Rocq's worker to interrupt it, and the compat build cannot receive
-  messages without it. Also send `Cross-Origin-Resource-Policy:
+  and `Cross-Origin-Embedder-Policy: require-corp`. Rocq runs in threads
+  that share memory, which only a cross-origin isolated page has. Also send `Cross-Origin-Resource-Policy:
   cross-origin`, without which a cross-origin isolated page cannot embed the
   site. `dist/_headers` sets them on Netlify and Cloudflare Pages. On hosts
   without custom headers (GitHub Pages), the service worker (`sw.js`) adds
   them, and the page reloads once to get them. It does nothing in an iframe,
   which only the page around it can isolate.
 - **Brotli.** Serve `FILE.br` with `Content-Encoding: br` when it exists, or
-  compress on the fly. The full build's libraries are 816 MB, 290 MB
+  compress on the fly. The full build's libraries are 861 MB, 305 MB
   compressed, fetched file by file when a document needs them.
 - **HTTP/2 and caching** (recommended). The worker fetches 16 files at a
   time, and Rocq's files are fetched with their version (`?v=`), so the
@@ -59,7 +58,7 @@ and the big files are at `rocq-wasm.rboud.com`.
 
 ### Each deployment
 
-Once `out/full/web` and `out/compat/web` are built, `make deploy` runs these
+Once `out/full/web`, `out/compat/web` and `out/latest/web` are built, `make deploy` runs these
 steps.
 
 ```sh
@@ -93,23 +92,36 @@ preview deployment.
 ## Continuous deployment
 
 `.github/workflows/deploy.yml` builds and deploys the site on GitHub's
-runners, for each push to `main` and every Monday when the `v9.2` branch of
-[rocq-lsp](https://github.com/rocq-community/rocq-lsp) has a new commit.
-`scripts/update-coq-lsp.sh` then points the recipe at that commit, and the
-workflow pushes the recipe once the site is deployed. Running the workflow
-by hand makes a full build.
+runners, for each push to `main` and every Monday when something moved.
+Running the workflow by hand makes a full build.
 
-The opam switch (`.github/opam/`) is installed once and kept in GitHub's
-cache, again when `.github/opam/` changes. Its install takes hours, so a run
+On Mondays, `scripts/update.sh` moves every pinned version to the newest
+release of the same major version: vsrocq (its latest 2.x release, through
+`scripts/update-vsrocq.sh`) and memprof-limits in vsrocq's recipe, Rocq,
+the libraries and vsrocq's OCaml dependencies (`.github/opam/resolve.sh`),
+emsdk (`.github/actions/setup`), wrangler (`.github/wrangler-version`) and
+the app's dependencies within their ranges. New commits of ocaml-emcc or
+c_of_ocaml since the last full build count too. When nothing moved, the run
+stops there. Otherwise the jobs apply what moved, and the workflow commits
+it to `main` once the site is deployed. A version that breaks the build
+fails the run and is not committed, and the next Mondays fail the same way
+until it is fixed by hand. Major versions (emsdk, node, pnpm, vsrocq 3) and
+OCaml's are moved by hand. Dependabot (`.github/dependabot.yml`) proposes
+the new versions of the GitHub Actions as pull requests, since the
+workflow's token cannot change the workflow.
+
+The opam switches (`.github/opam/`, stable and latest) are installed once
+and kept in GitHub's cache, again when their files change. Its install takes hours, so a run
 stopped by the 6 hour limit saves what it installed and the next run goes on
 from there. ocaml-emcc's libraries for wasm64 are cached the same way, by
-the commits of ocaml-emcc and c_of_ocaml and the recipes. `full` and
-`compat` are then built in parallel, and kept 90 days as artifacts.
+the commits of ocaml-emcc and c_of_ocaml and the recipes, for each switch.
+`full`, `compat` and `latest` are then built in parallel, and kept 90 days
+as artifacts.
 
-A push that changes, since the last full build, only the app, the docs, the
-tests, the workflow, `LICENSE` or the site's scripts (`dist.mjs`,
-`cloudflare.mjs`, `serve.mjs`) runs only `make dist cloudflare pages`, with
-that build's artifacts. Any other change rebuilds everything, the plugins
+A change since the last full build of only the app, the docs, the tests,
+the workflow, wrangler's version, `LICENSE` or the site's scripts
+(`dist.mjs`, `cloudflare.mjs`, `serve.mjs`) runs only
+`make dist cloudflare pages`, with that build's artifacts. Any other change rebuilds everything, the plugins
 too, since they are linked against the programs.
 
 The workflow needs the repository secrets `CLOUDFLARE_API_TOKEN` (with R2

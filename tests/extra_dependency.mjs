@@ -56,15 +56,15 @@ const open = async (name) => {
   await page.locator(".files button.name", { hasText: name }).first().click();
   await page.waitForTimeout(500);
 };
-// the messages of line [line] (0-based), the cursor on its final dot (just
-// after it, coq-lsp answers for what follows)
+// the messages of line [line] (0-based), the cursor on its final dot
 const messages = async (line) => {
   await idle();
   await page.locator(".cm-line").nth(line).click();
   await page.keyboard.press("End");
   await page.keyboard.press("ArrowLeft");
-  await page.waitForTimeout(1500);
-  return (await page.locator('[data-testid="goals"] .message').allTextContents()).join(" | ");
+  const text = async () => (await page.locator('[data-testid="goals"] .message').allTextContents()).join(" | ");
+  for (let i = 0; i < 120 && !(await text()); i++) await page.waitForTimeout(500);
+  return text();
 };
 
 await page.goto(url);

@@ -1,0 +1,19 @@
+In continuous mode, the proof view of a checked sentence also when it
+failed without a state (its error): rocq-web waits for an answer to each
+interpretToPoint.
+
+diff --git a/language-server/dm/checkingManager.ml b/language-server/dm/checkingManager.ml
+index 4852c224..66cefcab 100644
+--- a/language-server/dm/checkingManager.ml
++++ b/language-server/dm/checkingManager.ml
+@@ -420,9 +420,7 @@ let interpret_to document st id check_mode =
+       (st, [ event ])
+   | Settings.Mode.Continuous -> (
+       match Document.get_sentence document id with
+-      | Some { checked = Some (Success (Some _) | Failure (_, _, Some _)) } ->
+-          (* we have the vernac state *)
+-          (st, [ mk_proof_view_event id ])
++      | Some { checked = Some _ } -> (st, [ mk_proof_view_event id ])
+       | _ -> (st, []))
+ 
+ let interpret_to_next_position document st pos check_mode =

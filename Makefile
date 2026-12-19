@@ -1,10 +1,11 @@
-# rocq-web: Rocq 9.2 and coq-lsp compiled to WebAssembly with ocaml-emcc
+# rocq-web: Rocq and vsrocq's language server compiled to WebAssembly with ocaml-emcc
 # (https://github.com/rboudrouss/ocaml-emcc), and the web app that runs them.
 #
-#   make             both builds and the static site
+#   make             the three builds and the static site
 #   make full        the full build in out/full/ (wasm64 and JSPI)
 #   make compat      the compat build in out/compat/ (memory lowered to 32 bits)
-#   make plugins     only the plugins of a build (BUILD=full or compat)
+#   make latest      the full build of the latest Rocq in out/latest/
+#   make plugins     only the plugins of a build (BUILD=full, compat or latest)
 #   make dist        the static site in dist/
 #   make serve       serve dist/ at http://localhost:$(PORT)/
 #   make deploy      deploy dist/ to Cloudflare R2 and Pages (docs/deploying.md)
@@ -30,15 +31,19 @@ SHELL := bash
 # Each recipe runs as a single script
 .ONESHELL:
 .DELETE_ON_ERROR:
-.PHONY: all full compat build plugins side-modules dist serve cloudflare r2 pages deploy env FORCE
+.PHONY: all full compat latest build plugins side-modules dist serve cloudflare r2 pages deploy env FORCE
 
-all: full compat dist
+all: full compat latest dist
 
 ## The toolchain (docs/building.md) ##########################################
 
-# The opam switch, with OCaml 5.4.1, rocq-core 9.2.0, js_of_ocaml, ocaml-emcc
-# and the Rocq packages the site offers
-SWITCH ?= rocq-web
+BUILD ?= full
+
+# The opam switch (.github/opam/install.sh), with OCaml 5.4.1, ocaml-emcc,
+# Rocq and the libraries the site offers: rocq-web for full and compat, the
+# newest Rocq every library supports, rocq-web-latest for latest, the
+# newest Rocq and the libraries that support it
+SWITCH ?= $(if $(filter latest,$(BUILD)),rocq-web-latest,rocq-web)
 # emsdk
 EMSDK ?= $(HOME)/tools/emsdk
 # c_of_ocaml, built separately (see ocaml-emcc's README)
@@ -64,43 +69,53 @@ env:
 
 ## A build ###################################################################
 
-BUILD ?= full
 OUT := out/$(BUILD)
 OCAML_EMCC ?= ocaml-emcc
 JOBS ?= $(shell echo $$(( ($$(nproc) + 1) / 2 )))
 
-# Both builds compile the same 64-bit code, with 63-bit OCaml integers and
-# the same .vo files. They differ in how that code runs.
+# The builds compile the same 64-bit code, with 63-bit OCaml integers, and
+# full and compat the same .vo files. They differ in how that code runs.
 #
-# full uses a wasm64 memory, and JSPI for OCaml's effects and deep stacks.
+# All have threads (--threads): vsrocq reads the LSP messages in a thread
+# of its own, while Rocq checks in the main thread, and the JavaScript
+# thread of the worker stays free for the messages and the files.
+#
+# full and latest use a wasm64 memory, and JSPI for OCaml's effects and deep
+# stacks.
 #
 # compat has its memory lowered to 32 bits by binaryen (emscripten's
-# MEMORY64=2, for the program and its plugins) and uses a CPS stack instead
+# MEMORY64=2, for the program and its plugins), so at most 4 GB, which a
+# memory shared by threads states up front, and uses a CPS stack instead
 # of JSPI. Deep recursions in CPS still grow emscripten's C stack through
 # over-applications and C functions, so that stack is the limit. It is
 # 64 MB because 8 MB overflows on Eval compute in Nat.even (Nat.pow 3 11),
 # 177147 calls deep. The stack is checked, so an overflow aborts instead of
 # overwriting the static data below it, at no measurable cost.
 TARGET := --target wasm64
-ifeq ($(BUILD),full)
-LINK := --jspi $(if $(STACK),--stack-size $(STACK))
+THREADS := --threads
+ifneq ($(filter full latest,$(BUILD)),)
+LINK := $(THREADS) --jspi $(if $(STACK),--stack-size $(STACK))
 else ifeq ($(BUILD),compat)
 PLUGIN := $(if $(NO_TAIL_CALLS),--no-tail-calls)
-LINK := --cps-stack $(PLUGIN) --stack-size $(or $(STACK),64MB) --emcc-flag -sSTACK_OVERFLOW_CHECK=2
+LINK := $(THREADS) --cps-stack $(PLUGIN) --stack-size $(or $(STACK),64MB) --emcc-flag -sSTACK_OVERFLOW_CHECK=2 --emcc-flag -sMAXIMUM_MEMORY=4GB
 export EMCC_CFLAGS += -sMEMORY64=2
+# emscripten indexes its heap with signed shifts under MEMORY64=2 (it sets
+# CAN_ADDRESS_2GB only without MEMORY64), wrong past 2 GB
+UNSIGNED_SHIFTS = perl -pi -e 's/(?<!>)>>([123])(?![0-9])/>>>$$1/g'
 else
-$(error BUILD: full or compat)
+$(error BUILD: full, compat or latest)
 endif
 
-# coq-lsp for Rocq 9.2 is not in opam. Its recipe, emcc-recipes/coq-lsp/,
-# names its sources and the patches rocq-web needs (see each patch).
+# vsrocq's language server is built from its recipe,
+# emcc-recipes/vsrocq-language-server/, which names its sources and the
+# patches rocq-web needs (see each patch).
 # ocaml-emcc builds its OCaml libraries for the target from them, before
 # the programs, into the sysroot's findlib directory, where the toolchain
 # finds them before the switch's packages.
 SYSROOT = $(eval SYSROOT := $$(shell $(OCAML_EMCC) $(TARGET) env --sysroot))$(SYSROOT)
 OCAMLFIND = OCAMLFIND_CONF=$(SYSROOT)/findlib.conf ocamlfind -toolchain wasm64
 
-full compat:
+full compat latest:
 	$(MAKE) build BUILD=$@
 
 # out/BUILD/ holds the programs (built three at a time), the plugins, and
@@ -119,12 +134,14 @@ build:
 # (--node-fs). The tests compare it with native Rocq.
 $(OUT)/rocq_web.js: FORCE
 	$(OCAML_EMCC) $(TARGET) build $@ --exe worker/rocq_web $(LINK) --node-fs
+	$(if $(UNSIGNED_SHIFTS),$(UNSIGNED_SHIFTS) $@)
 
-# coq-lsp's server under node. The tests use it, and it is the main program
+# vsrocq's server under node. The tests use it, and it is the main program
 # the plugins are linked against (--main below).
 $(OUT)/lsp_worker.js: FORCE
 	$(OCAML_EMCC) $(TARGET) build $@ --exe worker/lsp_worker $(LINK) --node-fs \
 	  -- --pre-js web/rocq-web-io.js
+	$(if $(UNSIGNED_SHIFTS),$(UNSIGNED_SHIFTS) $@)
 
 # The same for a Web Worker, with its messages (web/rocq-web-io.js) and
 # Rocq's files in emscripten's file system, fetched from the site
@@ -132,16 +149,15 @@ $(OUT)/lsp_worker.js: FORCE
 $(OUT)/web/lsp_worker.js: FORCE
 	$(OCAML_EMCC) $(TARGET) build $@ --exe worker/lsp_worker $(LINK) \
 	  -- --pre-js web/rocq-web-io.js --pre-js web/rocq-web-fs.js -sENVIRONMENT=web,worker -sFORCE_FILESYSTEM=1
+	$(if $(UNSIGNED_SHIFTS),$(UNSIGNED_SHIFTS) $@)
 
 ### The plugins, side modules named after their findlib package, in
 ### $(OUT)/plugins/. They are the plugins the switch's libraries declare
-### (Declare ML Module), coq-lsp's serlib plugins, and the packages these
-### need that the worker does not link (elpi for rocq-elpi...). A serlib
-### plugin (coq-lsp.serlib.PLUGIN) is coq-lsp's serialization of a plugin's
-### syntax. It is loaded instead of the plugin, and requires it.
+### (Declare ML Module), and the packages these need that the worker does
+### not link (elpi for rocq-elpi...).
 
-# The packages are those of the target's toolchain (OCAMLFIND), whose
-# coq-lsp is the recipe's. The plugins run in a separate make, which lists
+# The packages are those of the target's toolchain (OCAMLFIND). The
+# plugins run in a separate make, which lists
 # them once the programs are built.
 plugins:
 	$(MAKE) -j$(JOBS) side-modules
@@ -149,13 +165,12 @@ plugins:
 ifeq ($(MAKECMDGOALS),side-modules)
 COQLIB := $(OPAM_SWITCH_PREFIX)/lib/coq
 DECLARED := $(shell grep -rhoE 'Declare ML Module "[^"]+"' $(COQLIB) | sed 's/.*"\(.*\)"/\1/')
-SERLIB := $(shell $(OCAMLFIND) list 2>/dev/null | awk '$$1 ~ /^coq-lsp\.serlib\./ { print $$1 }')
 # The plugins and the packages they need, dependencies first
-NEEDED := $(shell $(OCAMLFIND) query -r -format '%p' $(sort $(DECLARED) $(SERLIB)) | awk '!seen[$$0]++')
+NEEDED := $(shell $(OCAMLFIND) query -r -format '%p' $(sort $(DECLARED)) | awk '!seen[$$0]++')
 # The packages linked into the worker, the libraries of lsp_worker
 # (worker/dune) and their dependencies
 libraries = sed -n '/(name lsp_worker)/,/^$$/p' worker/dune | sed -n '/(libraries/,$$p' | tr -d '()'
-WORKER_LIBS := $(filter-out libraries rocq_web_plugins lsp_io,$(shell $(libraries)))
+WORKER_LIBS := $(filter-out libraries rocq_web_plugins,$(shell $(libraries)))
 LINKED := $(shell $(OCAMLFIND) query -r -format '%p' $(WORKER_LIBS) findlib ocaml-emcc.dynlink)
 # The others that have OCaml code, meaning a bytecode archive (fake.cma
 # means none)
@@ -164,8 +179,8 @@ PLUGINS := $(foreach p,$(filter-out $(LINKED),$(NEEDED)),$(if $(filter-out fake.
 
 # A package's bytecode archive, in the sysroot or the switch, or built
 # below when opam installed it as native code only
-archive = $(call installed-or-byte,$(shell $(OCAMLFIND) query -predicates byte -format %d/%a $(1)))
-installed-or-byte = $(if $(wildcard $(1)),$(1),_build/byte-plugins/$(notdir $(patsubst %/,%,$(dir $(1))))/$(notdir $(1)))
+archive = $(call installed-or-byte,$(abspath $(shell $(OCAMLFIND) query -predicates byte -format %d/%a $(1))))
+installed-or-byte = $(if $(wildcard $(1)),$(1),_build/byte-plugins/$(SWITCH)/$(notdir $(patsubst %/,%,$(dir $(1))))/$(notdir $(1)))
 
 side-modules: $(PLUGINS:%=$(OUT)/plugins/%.wasm)
 	$(if $(wildcard $(LINKED:%=$(OUT)/plugins/%.wasm)),rm -f $(wildcard $(LINKED:%=$(OUT)/plugins/%.wasm)))
@@ -181,20 +196,21 @@ $(OUT)/plugins/%.wasm: $$(strip $$(call archive,$$*)) $(OUT)/lsp_worker.wasm
 # The bytecode archive of a plugin that opam installs as native code only
 # (DIR/ is its findlib directory). coq_makefile builds a plugin's .cma only
 # with `make byte`, which opam packages do not run. So the sources of the
-# opam package are fetched into _src/byte/PACKAGE and only its plugins are
-# compiled to bytecode (coq_makefile's bytefiles target). When the plugins
+# opam package are fetched into _src/byte/SWITCH/PACKAGE and only its
+# plugins are compiled to bytecode (coq_makefile's bytefiles target), in
+# _build/byte-plugins/SWITCH/. When the plugins
 # need the package's own build first (generated code, a configure script),
 # prebuild.PACKAGE runs it. Otherwise they are compiled from the _CoqProject.
-_build/byte-plugins/%.cma: PACKAGE = $(basename $(notdir $(firstword \
+_build/byte-plugins/$(SWITCH)/%.cma: PACKAGE = $(basename $(notdir $(firstword \
   $(shell grep -l '"lib/$(*D)/' $(OPAM_SWITCH_PREFIX)/.opam-switch/install/*.changes))))
 # The installed version, since opam source may pick a newer one
-_build/byte-plugins/%.cma: VERSION = $(notdir $(firstword $(wildcard $(OPAM_SWITCH_PREFIX)/.opam-switch/packages/$(PACKAGE).*)))
+_build/byte-plugins/$(SWITCH)/%.cma: VERSION = $(notdir $(firstword $(wildcard $(OPAM_SWITCH_PREFIX)/.opam-switch/packages/$(PACKAGE).*)))
 prebuild.rocq-metarocq-template = bash ./configure.sh && make -C template-rocq
-prebuild.rocq-relation-algebra = ./configure --enable-ssr --enable-aac && make
+prebuild.rocq-relation-algebra = ./configure --enable-ssr $(if $(wildcard $(OPAM_SWITCH_PREFIX)/lib/coq/user-contrib/AAC_tactics),--enable-aac) && make
 
-_build/byte-plugins/%.cma:
+_build/byte-plugins/$(SWITCH)/%.cma:
 	echo "$(@F) from $(PACKAGE)"
-	src=$(CURDIR)/_src/byte/$(PACKAGE)
+	src=$(CURDIR)/_src/byte/$(SWITCH)/$(PACKAGE)
 	# The plugins of a package share its sources and its prebuild, so they
 	# are built one at a time (with make -j, two of them would generate the
 	# same files at once)
@@ -242,7 +258,7 @@ serve:
 ASSETS_URL ?= https://rocq-wasm.rboud.com
 BUCKET ?= rocqweb
 PROJECT ?= rocqweb
-WRANGLER ?= npx wrangler
+WRANGLER ?= npx --yes wrangler@$(shell cat .github/wrangler-version)
 
 deploy:
 	$(MAKE) dist

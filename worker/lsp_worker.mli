@@ -1,1 +1,1 @@
-(* coq-lsp's server, for a Web Worker *)
+(* vsrocq's server, for a Web Worker *)

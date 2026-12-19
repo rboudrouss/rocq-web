@@ -1,4 +1,4 @@
-// The file open in the editor as a document of coq-lsp: opened after the
+// The file open in the editor as a document of vsrocq: opened after the
 // files it requires are compiled (lib/project.ts), its changes, its
 // diagnostics, outline, goals (and before the sentence they follow),
 // checked step by step or as it changes, the moves to the next sentence or
@@ -7,7 +7,8 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { EditorHandle } from "../components/editor/Editor";
 import { keyName, navKey } from "../lib/keys";
-import type { CompletionItem, Diagnostic, DocumentSymbol, GoalsResult, Position } from "../lib/lsp";
+import type { CompletionItem, Diagnostic, DocumentSymbol, GoalsResult, Hover, Position, ProofBlock, Range } from "../lib/lsp";
+import { flat } from "../lib/pp";
 import { offsetAt, positionAt, type Sentence, sentenceAt, sentences } from "../lib/sentences";
 import { isProject, isRocq } from "../lib/storage";
 import { workerUri } from "../lib/workspaces";
@@ -19,6 +20,21 @@ export type Goals = { now: GoalsResult; before: GoalsResult | null };
 // Where the checking goes: the next sentence, the previous one, the
 // cursor, the start, the end
 export type Move = "next" | "previous" | "cursor" | "start" | "end";
+
+const before = (a: Position, b: Position) => a.line < b.line || (a.line === b.line && a.character < b.character);
+
+// The parts of the text up to [to] out of [checked]
+function outside(checked: Range[], to: Position): Range[] {
+  const gaps: Range[] = [];
+  let at: Position = { line: 0, character: 0 };
+  for (const r of [...checked].sort((a, b) => (before(a.start, b.start) ? -1 : 1))) {
+    if (!before(at, to)) break;
+    if (before(at, r.start)) gaps.push({ start: at, end: before(r.start, to) ? r.start : to });
+    if (before(at, r.end)) at = r.end;
+  }
+  if (before(at, to)) gaps.push({ start: at, end: to });
+  return gaps;
+}
 
 // The end of the sentences up to the cursor at [o]: of the sentence it is
 // in, else of the last one before it
@@ -33,15 +49,19 @@ export function useDocument({
   ws,
   editor,
   log,
+  peek,
 }: {
   session: Session;
   ws: Workspace;
   editor: RefObject<EditorHandle | null>;
   log: (m: string) => void;
+  // (the goals before the sentence wanted without the diffs: a phone's bar)
+  peek: boolean;
 }) {
   const [goals, setGoals] = useState<Goals | null>(null);
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
   const [symbols, setSymbols] = useState<DocumentSymbol[]>([]);
+  const [proofs, setProofs] = useState<ProofBlock[]>([]);
   // why the files the document requires were not compiled
   const [depError, setDepError] = useState<string | null>(null);
   // the files Rocq wrote in the workspace (Extraction...): [path, size]
@@ -54,6 +74,20 @@ export function useDocument({
   // (step by step) the error the checking stopped before
   const [stopped, setStopped] = useState<string | null>(null);
   session.checkOnRequest.current = stepByStep;
+  // (off by default, as in RocqIDE)
+  // The Printing flags set by the user, for every document
+  const [printing, setPrintingState] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("rocq-web:printing") ?? "{}");
+    } catch {
+      return {};
+    }
+  });
+  const printingRef = useRef(printing);
+  printingRef.current = printing;
+  const [diffs, setDiffsState] = useState(() => localStorage.getItem("rocq-web:diffs") === "1");
+  const wantBefore = useRef(false);
+  wantBefore.current = diffs || peek;
 
   const { client, ready, project } = session;
   const active = ws.active;
@@ -63,6 +97,8 @@ export function useDocument({
   const cursor = useRef<Position>({ line: 0, character: 0 });
   // (step by step) the offset Rocq checked the file up to
   const checkedTo = useRef(0);
+  // (step by step) what Rocq reported checked
+  const checkedByRocq = useRef<Range[]>([]);
   const diagnosticsRef = useRef<Diagnostic[]>([]);
   // (the version of the document they are for)
   const diagnosticsVersion = useRef(0);
@@ -81,24 +117,25 @@ export function useDocument({
     const step = stepRef.current;
     const to = checkedTo.current;
     if (step && to === 0) return setGoals(null);
-    // (step by step, on the last checked sentence's final dot: just after
-    // it, coq-lsp answers for what follows, without its messages)
-    const at = step ? positionAt(text, to - 1) : cursor.current;
+    // (after the sentence the cursor is in)
+    const pos = cursor.current;
+    const at = step ? positionAt(text, to) : positionAt(text, upTo(sentences(text), offsetAt(text, pos)));
     // (the answer for the point where it still is)
     const current = () =>
       v === version.current &&
       name === activeRef.current &&
       step === stepRef.current &&
-      (step ? to === checkedTo.current : at === cursor.current);
+      (step ? to === checkedTo.current : pos === cursor.current);
+    // (before the sentence: at its start; asked first, Rocq's point ending
+    // where the goals are)
+    const s = sentenceAt(sentences(text), offsetAt(text, at) - 1);
+    const before = s && wantBefore.current ? c.goals(uri, v, positionAt(text, s.start)).catch(() => null) : Promise.resolve(null);
     c.goals(uri, v, at).then(
       async (now) => {
-        if (!current()) return;
-        // (before the sentence: at its start)
-        const s = sentenceAt(sentences(text), offsetAt(text, at));
-        const before = s ? await c.goals(uri, v, positionAt(text, s.start), "Prev").catch(() => null) : null;
-        if (current()) setGoals({ now, before });
+        const b = await before;
+        if (current()) setGoals({ now, before: b });
       },
-      (e: Error) => log(`goals: ${e.message}`),
+      (e: Error) => current() && log(`goals: ${e.message}`),
     );
   }, [client, ready, read, log]);
 
@@ -118,6 +155,17 @@ export function useDocument({
     return [sentences(text).reduce((e, s) => (s.end <= at ? s.end : e), 0), first[1]];
   }, []);
 
+  // (step by step) up to [to] checked, what Rocq did not check yet of it
+  // being checked
+  const showChecked = useCallback(
+    (text: string, to: number) => {
+      const end = positionAt(text, to);
+      editor.current?.setChecked(end);
+      editor.current?.setProcessing(outside(checkedByRocq.current, end));
+    },
+    [editor],
+  );
+
   // (step by step) where the last move put the cursor (offset)
   const placed = useRef(-1);
   // (step by step) Checks up to [to], stopping before an error, shows the
@@ -129,14 +177,14 @@ export function useDocument({
       const [end, error] = stopBefore(text, to);
       checkedTo.current = end;
       setStopped(error);
-      editor.current?.setChecked(positionAt(text, end));
+      showChecked(text, end);
       if (move || offsetAt(text, cursor.current) === placed.current) {
         editor.current?.goTo(positionAt(text, end), false);
         placed.current = end;
       }
       askGoals();
     },
-    [read, stopBefore, editor, askGoals],
+    [read, stopBefore, editor, askGoals, showChecked],
   );
 
   const askSymbols = useCallback(() => {
@@ -147,7 +195,15 @@ export function useDocument({
       (s) => name === activeRef.current && setSymbols(s ?? []),
       () => {},
     );
-  }, [client, ready]);
+    c.foldingRanges(workerUri(name)).then(
+      (f) => name === activeRef.current && editor.current?.setFolds(f),
+      () => {},
+    );
+    c.proofs(workerUri(name)).then(
+      (p) => name === activeRef.current && setProofs(p),
+      () => {},
+    );
+  }, [client, ready, editor]);
 
   // (not Rocq's, nor the user's)
   const listProduced = useCallback(() => {
@@ -172,7 +228,7 @@ export function useDocument({
     async (name: string) => {
       const c = client.current;
       if (!c || !isRocq(name)) return;
-      // (in its workspace, once coq-lsp has it)
+      // (once its workspace's project file is written)
       await session.whenSynced();
       try {
         await project.current!.prepare(name);
@@ -183,11 +239,13 @@ export function useDocument({
       }
       if (name !== activeRef.current || c !== client.current) return;
       c.open(workerUri(name), read(name), ++version.current);
+      for (const [flag, value] of Object.entries(printingRef.current))
+        c.setPrintingOption(workerUri(name), flag, value).catch((e: Error) => log(`${flag}: ${e.message}`));
     },
     [client, project, read, log, session],
   );
 
-  // The document open in coq-lsp: [file, client]
+  // The document open in vsrocq: [file, client]
   const opened = useRef<{ name: string; client: unknown } | null>(null);
   useEffect(() => {
     const c = client.current;
@@ -203,8 +261,10 @@ export function useDocument({
     setDiagnostics([]);
     diagnosticsRef.current = [];
     setSymbols([]);
+    setProofs([]);
     cursor.current = { line: 0, character: 0 };
     checkedTo.current = 0;
+    checkedByRocq.current = [];
     setStopped(null);
     editor.current?.setChecked(stepRef.current ? { line: 0, character: 0 } : null);
     open(active);
@@ -215,6 +275,8 @@ export function useDocument({
     session.events.current = {
       diagnostics: (u, v, ds) => {
         if (u !== workerUri(activeRef.current)) return;
+        // (sent again after each request: the editor's tooltip kept)
+        if (v === diagnosticsVersion.current && JSON.stringify(ds) === JSON.stringify(diagnosticsRef.current)) return;
         editor.current?.setDiagnostics(ds);
         diagnosticsRef.current = ds;
         diagnosticsVersion.current = v;
@@ -223,21 +285,14 @@ export function useDocument({
         if (stepRef.current && v === version.current && stopBefore(read(activeRef.current), checkedTo.current)[1])
           checkUpTo(checkedTo.current, false);
       },
-      progress: (u, rs) => {
+      progress: (u, unchecked, checked) => {
         if (u !== workerUri(activeRef.current)) return;
-        // (step by step, coq-lsp gives the rest of the file, checked up to
-        // the point only)
-        if (stepRef.current) {
-          const text = read(activeRef.current);
-          const to = positionAt(text, checkedTo.current);
-          const before = (a: Position, b: Position) => a.line < b.line || (a.line === b.line && a.character < b.character);
-          rs = rs.filter((r) => before(r.start, to)).map((r) => (before(to, r.end) ? { start: r.start, end: to } : r));
-        }
-        editor.current?.setProcessing(rs);
+        if (!stepRef.current) return editor.current?.setProcessing(unchecked);
+        checkedByRocq.current = checked;
+        showChecked(read(activeRef.current), checkedTo.current);
       },
       idle: () => {
-        // (nothing being checked)
-        editor.current?.setProcessing([]);
+        if (!stepRef.current) editor.current?.setProcessing([]);
         askGoals();
         askSymbols();
         listProduced();
@@ -247,10 +302,11 @@ export function useDocument({
         const name = activeRef.current;
         if (!c || !isRocq(name)) return;
         c.close(workerUri(name));
+        c.filesChanged();
         open(name);
       },
     };
-  }, [session.events, editor, askGoals, askSymbols, listProduced, client, open, read, stopBefore, checkUpTo]);
+  }, [session.events, editor, askGoals, askSymbols, listProduced, client, open, read, stopBefore, checkUpTo, showChecked]);
 
   const depsTimer = useRef<number | undefined>(undefined);
   const goalsTimer = useRef<number | undefined>(undefined);
@@ -265,7 +321,7 @@ export function useDocument({
         while (d < t.length && d < old.length && t[d] === old[d]) d++;
         if (d < checkedTo.current) {
           checkedTo.current = sentences(t).reduce((e, s) => (s.end <= d ? s.end : e), 0);
-          editor.current?.setChecked(positionAt(t, checkedTo.current));
+          showChecked(t, checkedTo.current);
           retracted = true;
         }
         setStopped(null);
@@ -289,7 +345,7 @@ export function useDocument({
           );
       }, 800);
     },
-    [client, ready, project, read, ws, editor, log, askGoals],
+    [client, ready, project, read, ws, editor, log, askGoals, showChecked],
   );
 
   // (step by step, the goals stay where the checking is)
@@ -389,6 +445,7 @@ export function useDocument({
         checkUpTo(upTo(sentences(text), offsetAt(text, cursor.current)), false);
       } else {
         editor.current?.setChecked(null);
+        editor.current?.setProcessing([]);
         // checks it all again
         c.change(workerUri(name), text, ++version.current);
       }
@@ -396,12 +453,74 @@ export function useDocument({
     [client, ready, read, editor, checkUpTo],
   );
 
+  const printingOptions = useCallback(async () => {
+    const c = client.current;
+    if (!c || !ready.current || !isRocq(activeRef.current)) return [];
+    return c.printingOptions(workerUri(activeRef.current), version.current, cursor.current).catch(() => []);
+  }, [client, ready]);
+  // The flags set (those left out: as the document sets them)
+  const setPrinting = useCallback(
+    async (next: Record<string, boolean>) => {
+      const old = printingRef.current;
+      printingRef.current = next;
+      setPrintingState(next);
+      localStorage.setItem("rocq-web:printing", JSON.stringify(next));
+      const c = client.current;
+      if (!c || !ready.current || !isRocq(activeRef.current)) return;
+      const uri = workerUri(activeRef.current);
+      const dropped = Object.keys(old).some((f) => !(f in next));
+      try {
+        if (dropped) await c.resetPrintingOptions(uri);
+        for (const [f, v] of Object.entries(next)) if (dropped || old[f] !== v) await c.setPrintingOption(uri, f, v);
+      } catch (e) {
+        log((e as Error).message);
+      }
+      askGoals();
+    },
+    [client, ready, askGoals, log],
+  );
+
+  const setDiffs = useCallback(
+    (on: boolean) => {
+      setDiffsState(on);
+      localStorage.setItem("rocq-web:diffs", on ? "1" : "0");
+      wantBefore.current = on || peek;
+      if (on) askGoals();
+    },
+    [peek, askGoals],
+  );
+
+  const goalsRef = useRef(goals);
+  goalsRef.current = goals;
+  const proofsRef = useRef(proofs);
+  proofsRef.current = proofs;
+  // A hypothesis of the goals shown, in the proof they are of (vsrocq knows
+  // only the global names)
+  const hypothesisAt = useCallback(
+    (p: Position): Hover | null => {
+      const now = goalsRef.current?.now;
+      if (!now?.range || !now.goals) return null;
+      const key = (q: Position) => q.line * 1e6 + q.character;
+      const proof = proofsRef.current.find((b) => key(b.statement.range.start) <= key(p) && key(p) <= key(b.range.end));
+      if (!proof || key(now.range.start) < key(proof.statement.range.start) || key(now.range.end) > key(proof.range.end)) return null;
+      const text = read(activeRef.current);
+      const o = offsetAt(text, p);
+      const head = /[\w']*$/.exec(text.slice(0, o))![0];
+      const name = head + /^[\w']*/.exec(text.slice(o))![0];
+      if (!name) return null;
+      for (const g of now.goals.goals)
+        for (const h of g.hyps)
+          if (h.names.includes(name)) return { contents: `${name}${h.def ? ` := ${flat(h.def)}` : ""} : ${flat(h.ty)}` };
+      return null;
+    },
+    [read],
+  );
   const hover = useCallback(
-    (p: Position) =>
-      ready.current && client.current && isRocq(activeRef.current)
-        ? client.current.hover(workerUri(activeRef.current), p)
-        : Promise.resolve(null),
-    [client, ready],
+    async (p: Position) => {
+      if (!ready.current || !client.current || !isRocq(activeRef.current)) return null;
+      return hypothesisAt(p) ?? client.current.hover(workerUri(activeRef.current), p);
+    },
+    [client, ready, hypothesisAt],
   );
   const complete = useCallback(
     async (p: Position): Promise<CompletionItem[]> => {
@@ -416,12 +535,18 @@ export function useDocument({
     goals,
     diagnostics,
     symbols,
+    proofs,
     depError,
     produced,
     listProduced,
     stepByStep,
     changeMode,
     stopped,
+    diffs,
+    setDiffs,
+    printing,
+    printingOptions,
+    setPrinting,
     move,
     onChange,
     onCursor,

@@ -1,17 +1,18 @@
-// A JSON-RPC client of coq-lsp's server, running in a Web Worker
+// A JSON-RPC client of vsrocq's language server, running in a Web Worker
 // (public/rocq/worker.js): messages are JSON strings.
-import { Channel } from "./channel";
-import type { Text } from "./pp";
+import type { Pp, Text } from "./pp";
+import { positionAt } from "./sentences";
 
 export type Position = { line: number; character: number };
 export type Range = { start: Position; end: Position };
-export type Diagnostic = { range: Range; severity: number; message: string };
+// (code "quickfix-replace": Rocq's fixes in data)
+export type Diagnostic = { range: Range; severity: number; message: string; code?: string; data?: QuickFix[] };
+export type QuickFix = { range: Range; text: string };
 
-// (texts: Rocq's documents, src/pp.tsx, with pp_format "Pp")
+// (texts: Rocq's documents, src/pp.tsx)
 export type Hyp = { names: string[]; def?: Text | null; ty: Text };
 export type Goal = { hyps: Hyp[]; ty: Text };
 export type GoalsResult = {
-  position?: Position;
   // the sentence's
   range?: Range | null;
   goals?: { goals: Goal[]; stack: [Goal[], Goal[]][]; shelf: Goal[]; given_up: Goal[] };
@@ -35,19 +36,102 @@ export type DocumentSymbol = {
   selectionRange?: Range;
   children?: DocumentSymbol[];
 };
-// petanque/run_at_point: the messages of a command run at a point
-export type RunResult = { feedback: [number, string][] };
+// prover/documentProofs: a proof's end (qedType: Opaque for Qed, Axiom for
+// Admitted, Drop for Abort; none while unfinished), its steps' errors,
+// whether Rocq checked all of it
+export type ProofBlock = {
+  statement: { statement: string; range: Range };
+  range: Range;
+  steps: { tactic: string; range: Range; checkingError?: unknown }[];
+  qedType?: string | null;
+  fullyChecked: boolean;
+};
+// A Printing flag at a point (overridden: set by the user for the document)
+export type PrintingOption = { name: string; value: boolean; overridden: boolean };
+// rocqWeb/runAtPoint: the messages of a command run at a point, with
+// their severity (1: error...)
+export type RunResult = { messages: [number, Text][] };
 
 type Handlers = {
   diagnostics?: (uri: string, version: number, diagnostics: Diagnostic[]) => void;
   status?: (status: string) => void;
-  progress?: (uri: string, processing: Range[]) => void;
+  progress?: (uri: string, unchecked: Range[], checked: Range[]) => void;
   log?: (message: string) => void;
   // a file of the libraries downloaded by the worker (web/rocq-web-fs.js)
   fetch?: (path: string, size: number) => void;
 };
 
-const folder = (dir: string) => ({ uri: `file://${dir}`, name: dir });
+// vsrocq's documents (Ppcmd_*) as Rocq's (Pp_*)
+type VsPp = [string, ...unknown[]];
+function pp(p: VsPp): Pp {
+  switch (p[0]) {
+    case "Ppcmd_glue":
+      return ["Pp_glue", (p[1] as VsPp[]).map(pp)];
+    case "Ppcmd_box":
+      return ["Pp_box", p[1] as [string, number?], pp(p[2] as VsPp)];
+    case "Ppcmd_tag":
+      return ["Pp_tag", p[1] as string, pp(p[2] as VsPp)];
+    default:
+      return ["Pp_" + p[0].slice("Ppcmd_".length), ...p.slice(1)] as Pp;
+  }
+}
+
+type VsGoal = { hyps: { names: string[]; def?: VsPp | null; ty: VsPp }[]; goal: VsPp };
+type ProofView = {
+  range: Range;
+  proof: { goals: VsGoal[]; shelvedGoals: VsGoal[]; givenUpGoals: VsGoal[]; unfocusedGoals: VsGoal[] } | null;
+  messages: [number, VsPp][];
+};
+
+const goal = (g: VsGoal): Goal => ({
+  hyps: g.hyps.map((h) => ({ names: h.names, def: h.def ? pp(h.def) : null, ty: pp(h.ty) })),
+  ty: pp(g.goal),
+});
+
+function goalsResult(v: ProofView): GoalsResult {
+  const p = v.proof;
+  const error = v.messages.find(([s]) => s === 1);
+  return {
+    range: v.range.end.line || v.range.end.character ? v.range : null,
+    goals: p
+      ? {
+          goals: p.goals.map(goal),
+          stack: p.unfocusedGoals.length ? [[p.unfocusedGoals.map(goal), []]] : [],
+          shelf: p.shelvedGoals.map(goal),
+          given_up: p.givenUpGoals.map(goal),
+        }
+      : undefined,
+    messages: v.messages.filter((m) => m !== error).map(([level, text]) => ({ level, text: pp(text) })),
+    error: error ? pp(error[1]) : null,
+  };
+}
+
+// vsrocq's settings (its protocol/settings.ml): the document checked step
+// by step (Manual) or all of it as it changes (Continuous)
+const settings = (checkOnRequest: boolean, memoryGb: number) => ({
+  proof: { mode: checkOnRequest ? 0 : 1, delegation: "None", block: false, pointInterpretationMode: 0 },
+  goals: { ppmode: "Pp" },
+  completion: { enable: true },
+  // (above it, closed documents are dropped)
+  memory: { limit: memoryGb },
+});
+
+type Waiting = { uri: string; position: Position; ok: (v: ProofView) => void; fail: (e: Error) => void };
+
+// The range of [old] that [now] replaces, and its text (not within a
+// surrogate pair)
+function changed(old: string, now: string): [number, number, string] {
+  const low = (s: string, i: number) => /[\udc00-\udfff]/.test(s[i] ?? "");
+  let p = 0;
+  while (p < old.length && p < now.length && old[p] === now[p]) p++;
+  if (p > 0 && (low(old, p) || low(now, p))) p--;
+  let q = 0;
+  while (q < old.length - p && q < now.length - p && old[old.length - 1 - q] === now[now.length - 1 - q]) q++;
+  if (q > 0 && (low(old, old.length - q) || low(now, now.length - q))) q--;
+  return [p, old.length - q, now.slice(p, now.length - q)];
+}
+
+const before = (a: Position, b: Position) => a.line < b.line || (a.line === b.line && a.character <= b.character);
 
 export class LspClient {
   private worker: Worker;
@@ -57,18 +141,27 @@ export class LspClient {
   // The version of the worker's libraries (a hash of their files: the
   // .vo kept by lib/project.ts were compiled against them)
   readonly version: Promise<string>;
+  private checkOnRequest = false;
+  // the open documents: their version and text
+  private documents = new Map<string, { version: number; text: string }>();
+  // (one interpretToPoint at a time: vsrocq answers it with the proof view
+  // of a sentence ending before its point, among the ones it sends as it
+  // checks)
+  private view: Waiting | null = null;
+  private viewQueue: Promise<unknown> = Promise.resolve();
+  private busy = new Set<string>();
 
-  // (the compat build: the page's messages through shared memory,
-  // src/channel.ts, which needs a cross-origin isolated page)
-  private channel: Channel | null = null;
-
-  constructor(workerUrl: string, handlers: Handlers, options: { channel?: boolean } = {}) {
+  constructor(
+    workerUrl: string,
+    handlers: Handlers,
+    private memoryGb: number,
+  ) {
     this.handlers = handlers;
     let gotVersion = (_: string) => {};
     this.version = new Promise((ok) => (gotVersion = ok));
     this.worker = new Worker(workerUrl);
     this.worker.onmessage = (e) => {
-      if (typeof e.data === "string") this.receive(JSON.parse(e.data));
+      if (typeof e.data === "string") this.receive(e.data);
       else if (e.data?.rocqWebFetch) handlers.fetch?.(e.data.rocqWebFetch, e.data.size);
       else if (e.data?.rocqWebAbort) this.stopped(e.data.rocqWebAbort);
       else if (e.data?.rocqWebVersion !== undefined) gotVersion(String(e.data.rocqWebVersion));
@@ -82,17 +175,18 @@ export class LspClient {
     };
     // the worker stopped (an abort of the WebAssembly, out of memory...)
     this.worker.onerror = (e) => this.stopped(e.message);
-    if (this.interruptFlag) this.worker.postMessage({ interrupt: this.interruptFlag });
-    if (options.channel) {
-      if (typeof SharedArrayBuffer === "function" && crossOriginIsolated) {
-        this.channel = new Channel();
-        this.worker.postMessage({ rocqWebChannel: this.channel.buffer });
-      } else setTimeout(() => this.stopped("this browser needs a cross-origin isolated page to run Rocq"));
-    }
   }
 
-  private receive(msg: { id?: number; method?: string; params?: any; result?: unknown; error?: { message: string } }) {
-    if (msg.id !== undefined && !msg.method) {
+  private receive(raw: string) {
+    const msg: { id?: number; method?: string; params?: any; result?: unknown; error?: { message: string } } = JSON.parse(raw);
+    if (msg.id !== undefined && msg.method) {
+      // (its id is OCaml's max_int, which a JavaScript number rounds)
+      const id = /"id"\s*:\s*("[^"]*"|-?\d+)/.exec(raw)?.[1] ?? "null";
+      const result = msg.method === "workspace/configuration" ? [settings(this.checkOnRequest, this.memoryGb)] : null;
+      this.post(`{"jsonrpc":"2.0","id":${id},"result":${JSON.stringify(result)}}`);
+      return;
+    }
+    if (msg.id !== undefined) {
       const p = this.pending.get(msg.id);
       this.pending.delete(msg.id);
       if (msg.error) p?.fail(new Error(msg.error.message));
@@ -101,39 +195,42 @@ export class LspClient {
     }
     const h = this.handlers;
     switch (msg.method) {
-      case "textDocument/publishDiagnostics":
-        h.diagnostics?.(msg.params.uri, msg.params.version, msg.params.diagnostics);
+      case "textDocument/publishDiagnostics": {
+        const u = msg.params.uri;
+        h.diagnostics?.(u, this.documents.get(u)?.version ?? 0, msg.params.diagnostics);
         break;
-      case "$/coq/serverStatus":
-        h.status?.(msg.params.status);
+      }
+      case "prover/updateHighlights": {
+        const u = msg.params.uri;
+        const unchecked: Range[] = [...(msg.params.preparedRange ?? []), ...msg.params.processingRange];
+        h.progress?.(u, unchecked, msg.params.processedRange);
+        if (unchecked.length && !this.busy.has(u)) {
+          this.busy.add(u);
+          if (this.busy.size === 1) h.status?.("Busy");
+        } else if (!unchecked.length && this.busy.delete(u) && this.busy.size === 0) h.status?.("Idle");
         break;
-      case "$/coq/fileProgress":
-        h.progress?.(msg.params.textDocument.uri, msg.params.processing.map((p: { range: Range }) => p.range));
+      }
+      case "prover/proofView": {
+        const w = this.view;
+        if (w && msg.params.uri === w.uri && before(msg.params.range.end, w.position)) {
+          this.view = null;
+          w.ok(msg.params);
+        }
         break;
+      }
       case "window/logMessage":
+      case "window/showMessage":
         h.log?.(msg.params.message);
         break;
     }
   }
 
-  // The flag Rocq reads to stop the command it checks, in memory shared
-  // with the worker (only in a cross-origin isolated page)
-  private interruptFlag = typeof SharedArrayBuffer === "function" && crossOriginIsolated
-    ? new Int32Array(new SharedArrayBuffer(4))
-    : null;
-
-  get canInterrupt() {
-    return this.interruptFlag !== null;
-  }
-
-  interrupt() {
-    if (this.interruptFlag) Atomics.store(this.interruptFlag, 0, 1);
+  private post(s: string) {
+    this.worker.postMessage(s);
   }
 
   private send(msg: object) {
-    const s = JSON.stringify({ jsonrpc: "2.0", ...msg });
-    if (this.channel) this.channel.send(s);
-    else this.worker.postMessage(s);
+    this.post(JSON.stringify({ jsonrpc: "2.0", ...msg }));
   }
 
   request<T>(method: string, params?: object): Promise<T> {
@@ -150,8 +247,7 @@ export class LspClient {
     const id = this.nextId++;
     return new Promise<T>((ok, fail) => {
       this.pending.set(id, { ok: ok as (r: unknown) => void, fail });
-      if (this.channel) this.channel.sendFs({ id, op, path, data });
-      else this.worker.postMessage({ rocqWebFs: { id, op, path, data } });
+      this.worker.postMessage({ rocqWebFs: { id, op, path, data } });
     });
   }
 
@@ -177,61 +273,103 @@ export class LspClient {
   }
 
   // checkOnRequest: Rocq checks a document only up to the points of
-  // requests (goals...), not all of it after each change. folders: the
-  // directories of the workspaces (each with its _RocqProject), a file in
-  // the first one containing it
-  async initialize(checkOnRequest: boolean, folders: string[]) {
+  // requests (goals...), not all of it after each change. (vsrocq reads
+  // the project file of each document, from its directory up.)
+  async initialize(checkOnRequest: boolean) {
+    this.checkOnRequest = checkOnRequest;
     await this.request("initialize", {
       processId: null,
-      rootUri: null,
-      workspaceFolders: folders.map(folder),
+      rootUri: "file:///workspace",
       capabilities: {},
-      initializationOptions: this.settings(checkOnRequest),
+      initializationOptions: settings(checkOnRequest, this.memoryGb),
     });
     this.notify("initialized", {});
   }
 
-  // Workspaces added (first in the order of the search for a file's) and
-  // removed: their _RocqProject read again
-  changeWorkspaces(added: string[], removed: string[]) {
-    this.notify("workspace/didChangeWorkspaceFolders", {
-      event: { added: added.map(folder), removed: removed.map(folder) },
-    });
-  }
-
-  private settings(checkOnRequest: boolean) {
-    return { check_only_on_request: checkOnRequest, pp_type: 0 };
-  }
-
   configure(checkOnRequest: boolean) {
-    this.notify("workspace/didChangeConfiguration", { settings: this.settings(checkOnRequest) });
+    this.checkOnRequest = checkOnRequest;
+    this.notify("workspace/didChangeConfiguration", { settings: settings(checkOnRequest, this.memoryGb) });
   }
 
   open(uri: string, text: string, version: number) {
+    this.documents.set(uri, { version, text });
     this.notify("textDocument/didOpen", { textDocument: { uri, languageId: "rocq", version, text } });
   }
 
+  // (vsrocq takes only changes of a range: the one that changed)
   change(uri: string, text: string, version: number) {
-    this.interrupt();
-    this.notify("textDocument/didChange", { textDocument: { uri, version }, contentChanges: [{ text }] });
+    const d = this.documents.get(uri);
+    if (!d) return;
+    this.notify("prover/interrupt", { textDocument: { uri, version: d.version } });
+    this.documents.set(uri, { version, text });
+    this.outdated(uri);
+    const [start, end, inserted] = changed(d.text, text);
+    const range = { start: positionAt(d.text, start), end: positionAt(d.text, end) };
+    this.notify("textDocument/didChange", { textDocument: { uri, version }, contentChanges: [{ range, text: inserted }] });
+  }
+
+  // Files Rocq reads changed (a project file, a .vo): the closed documents
+  // are checked again when they open
+  filesChanged() {
+    this.notify("workspace/didChangeWatchedFiles", { changes: [] });
   }
 
   close(uri: string) {
+    this.documents.delete(uri);
+    this.outdated(uri);
+    if (this.busy.delete(uri) && this.busy.size === 0) this.handlers.status?.("Idle");
     this.notify("textDocument/didClose", { textDocument: { uri } });
   }
 
-  // Writes the .vo of a document once it is checked (an error if it fails)
-  saveVo(uri: string, version: number) {
-    return this.request<null>("coq/saveVo", { textDocument: { uri, version } });
+  // (the proof view it waits for will not come)
+  private outdated(uri: string, why = "the document changed") {
+    const w = this.view;
+    if (w?.uri !== uri) return;
+    this.view = null;
+    w.fail(new Error(why));
   }
 
-  // Rechecks the documents with the .vo files written since
+  // Writes the .vo of a document once it is checked (an error if it fails)
+  saveVo(uri: string, _version: number) {
+    return this.request<null>("rocqWeb/saveVo", { textDocument: { uri } });
+  }
+
+  // Rechecks the open documents with the .vo files written since
   workspaceUpdate() {
-    this.notify("coq/workspace_update", {});
+    for (const uri of this.documents.keys())
+      this.request("prover/resetRocq", { textDocument: { uri } }).catch(() => {});
   }
 
   symbols(uri: string) {
     return this.request<DocumentSymbol[] | null>("textDocument/documentSymbol", { textDocument: { uri } });
+  }
+
+  async foldingRanges(uri: string): Promise<Range[]> {
+    const r = await this.request<{ startLine: number; startCharacter?: number; endLine: number; endCharacter?: number }[] | null>(
+      "textDocument/foldingRange",
+      { textDocument: { uri } },
+    );
+    return (r ?? []).map((f) => ({
+      start: { line: f.startLine, character: f.startCharacter ?? 0 },
+      end: { line: f.endLine, character: f.endCharacter ?? 0 },
+    }));
+  }
+
+  async proofs(uri: string) {
+    return (await this.request<{ proofs: ProofBlock[] }>("prover/documentProofs", { textDocument: { uri } })).proofs;
+  }
+
+  async printingOptions(uri: string, version: number, position: Position) {
+    return (await this.request<{ options: PrintingOption[] }>("prover/printingOptions", { textDocument: { uri, version }, position })).options;
+  }
+
+  // (the goals, queries and hovers of the document printed with it)
+  setPrintingOption(uri: string, name: string, value: boolean) {
+    return this.request<null>("prover/setPrintingOption", { textDocument: { uri }, name, value });
+  }
+
+  resetPrintingOptions(uri: string) {
+    return this.request<null>("prover/resetPrintingOptions", { textDocument: { uri } });
   }
 
   definition(uri: string, position: Position) {
@@ -240,19 +378,29 @@ export class LspClient {
 
   // A command (Search, About...) run after the sentence at a point, without
   // changing the document
-  run(uri: string, version: number, position: Position, command: string) {
-    return this.request<RunResult>("petanque/run_at_point", { textDocument: { uri, version }, position, command });
-  }
-
-  // The goals after the sentence at a position (mode "After"), or before
-  // it ("Prev"), as Rocq's documents (or strings: "Str")
-  goals(uri: string, version: number, position: Position, mode: "After" | "Prev" = "After", format: "Pp" | "Str" = "Pp") {
-    return this.request<GoalsResult>("proof/goals", {
+  async run(uri: string, version: number, position: Position, command: string): Promise<RunResult> {
+    const r = await this.request<{ messages: [number, VsPp][] }>("rocqWeb/runAtPoint", {
       textDocument: { uri, version },
       position,
-      pp_format: format,
-      mode,
+      command,
     });
+    return { messages: r.messages.map(([s, m]) => [s, pp(m)]) };
+  }
+
+  // The goals after the sentence ending at a position or before it, which
+  // Rocq checks up to there (step by step, the document is checked up to
+  // the last point asked)
+  goals(uri: string, version: number, position: Position): Promise<GoalsResult> {
+    const view = this.viewQueue.then(
+      () =>
+        new Promise<ProofView>((ok, fail) => {
+          if (this.documents.get(uri)?.version !== version) return fail(new Error("the document changed"));
+          this.view = { uri, position, ok, fail };
+          this.notify("prover/interpretToPoint", { textDocument: { uri, version }, position });
+        }),
+    );
+    this.viewQueue = view.catch(() => {});
+    return view.then(goalsResult);
   }
 
   hover(uri: string, position: Position) {
@@ -275,11 +423,14 @@ export class LspClient {
   private failPending(e: Error) {
     for (const p of this.pending.values()) p.fail(e);
     this.pending.clear();
+    this.view?.fail(e);
+    this.view = null;
   }
 
   // (its requests never answered: their callers are gone with it)
   terminate() {
     this.worker.terminate();
     this.pending.clear();
+    this.view = null;
   }
 }

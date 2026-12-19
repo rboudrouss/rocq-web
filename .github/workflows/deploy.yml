@@ -1,15 +1,19 @@
 name: Deploy
 
 # Builds and deploys the site (docs/deploying.md) on GitHub's runners, for
-# each push to main, and every Monday when coq-lsp's v9.2 branch has a new
-# commit. A push changing only the app, the docs, the tests or this file
-# since the last full build redeploys the site only, with that build's
-# artifacts.
+# each push to main, and every Monday when a version moved
+# (scripts/update.sh) or ocaml-emcc or c_of_ocaml has new commits since the
+# last full build. A change of only the app, the docs, the tests, this file
+# or wrangler's version since the last full build redeploys the site only,
+# with that build's artifacts.
 #
-#   plan      what to redo: all, site or nothing
-#   switch    the opam switch, from the cache unless .github/opam/ changed
-#   sysroot   ocaml-emcc's libraries for wasm64 (coq-lsp, rocq-runtime...)
-#   build     full and compat, in parallel
+#   plan      what to redo: all, site or nothing; on Mondays, the versions
+#             moved, as a patch the other jobs apply and deploy commits
+#   switch    the opam switches, stable and latest, from the cache unless
+#             their files of .github/opam/ changed
+#   sysroot   ocaml-emcc's libraries for wasm64 (vsrocq, rocq-runtime...),
+#             for each switch
+#   build     full and compat (stable) and latest, in parallel
 #   deploy    R2 and Pages
 on:
   push:
@@ -20,7 +24,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  # the updated recipe, pushed with GITHUB_TOKEN, which starts no other run
+  # the versions moved, pushed with GITHUB_TOKEN, which starts no other run
   contents: write
   # the artifacts of earlier runs
   actions: read
@@ -37,34 +41,60 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       redo: ${{ steps.plan.outputs.redo }}
-      coq-lsp: ${{ steps.plan.outputs.commit }}
+      update: ${{ steps.plan.outputs.update }}
+      message: ${{ steps.plan.outputs.message }}
       built-run: ${{ steps.plan.outputs.built-run }}
       built-commit: ${{ steps.plan.outputs.built-commit }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - if: github.event_name == 'schedule'
+        run: sudo apt-get update -q && sudo apt-get install -yq opam
+      - if: github.event_name == 'schedule'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - if: github.event_name == 'schedule'
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12
       # The last full build is the run of the newest artifact "built", which
-      # holds its commit
+      # holds its commit and those of ocaml-emcc and c_of_ocaml
       - id: plan
         env:
           EVENT: ${{ github.event_name }}
           REPO: ${{ github.repository }}
         run: |
-          site_only='^(app/|docs/|tests/|\.github/workflows/|README\.md$|LICENSE$|scripts/(dist|cloudflare|serve|sw)\.mjs$)'
+          site_only='^(app/|docs/|tests/|\.github/workflows/|\.github/wrangler-version$|README\.md$|LICENSE$|scripts/(dist|cloudflare|serve|sw)\.mjs$)'
           built_run=$(gh api "repos/$REPO/actions/artifacts?name=built&per_page=10" \
             --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
           built=
           if [ -n "$built_run" ] &&
             [ "$(gh api "repos/$REPO/actions/runs/$built_run/artifacts" \
-              --jq '[.artifacts[] | select(.expired | not) | .name | select(. == "web-full" or . == "web-compat")] | length')" = 2 ]; then
+              --jq '[.artifacts[] | select(.expired | not) | .name | select(. == "web-full" or . == "web-compat" or . == "web-latest")] | length')" = 3 ]; then
             gh run download "$built_run" -R "$REPO" -n built -D "$RUNNER_TEMP/built"
             built=$(cat "$RUNNER_TEMP/built/commit")
           fi
           if [ "$EVENT" = schedule ]; then
-            coq_lsp=$(scripts/update-coq-lsp.sh)
-            echo "$coq_lsp" >> "$GITHUB_OUTPUT"
-            case $coq_lsp in *changed=true*) redo=all ;; *) redo=nothing ;; esac
+            moved=$(scripts/update.sh)
+            changed=$(git diff --name-only)
+            if [ -n "$changed" ]; then
+              mkdir -p "$RUNNER_TEMP/update"
+              git diff > "$RUNNER_TEMP/update/update.patch"
+              echo update=true >> "$GITHUB_OUTPUT"
+              echo "message=build: $(paste -sd ';' <<< "$moved" | sed 's/;/, /g')" >> "$GITHUB_OUTPUT"
+            fi
+            toolchain="$(git ls-remote https://github.com/rboudrouss/ocaml-emcc.git HEAD | cut -f1) $(git ls-remote https://github.com/rboudrouss/C_of_ocaml.git HEAD | cut -f1)"
+            if [ -n "$changed" ] && grep -qvE "$site_only" <<< "$changed"; then
+              redo=all
+            elif [ "$toolchain" != "$(cat "$RUNNER_TEMP/built/toolchain" 2>/dev/null)" ]; then
+              redo=all
+            elif [ -n "$changed" ]; then
+              redo=$([ -n "$built" ] && echo site || echo all)
+            else
+              redo=nothing
+            fi
           elif [ "$EVENT" = push ] && [ -n "$built" ] && git cat-file -e "$built^{commit}" 2>/dev/null &&
             ! git diff --name-only "$built" HEAD | grep -qvE "$site_only"; then
             redo=site
@@ -74,6 +104,12 @@ jobs:
           echo "built-run=$built_run" >> "$GITHUB_OUTPUT"
           echo "built-commit=$built" >> "$GITHUB_OUTPUT"
           echo "redo=$redo" | tee -a "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.update == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: update
+          path: ${{ runner.temp }}/update/update.patch
+          retention-days: 7
 
   # Restored from the cache when there, otherwise installed (hours). An
   # install stopped before the end saves what it did, and the next run goes
@@ -83,15 +119,25 @@ jobs:
     if: needs.plan.outputs.redo == 'all'
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - which: stable
+            switch: rocq-web
+          - which: latest
+            switch: rocq-web-latest
     steps:
       - uses: actions/checkout@v7
+      - if: needs.plan.outputs.update == 'true'
+        uses: ./.github/actions/update
       - id: cached
         uses: actions/cache/restore@v6
         with:
           path: |
             ~/.opam
-            !~/.opam/rocq-web/emcc-sysroot
-          key: switch-${{ hashFiles('.github/opam/*') }}
+            !~/.opam/${{ matrix.switch }}/emcc-sysroot
+          key: switch-${{ matrix.which }}-${{ hashFiles('.github/opam/install.sh', '.github/opam/tools', format('.github/opam/{0}', matrix.which)) }}
           lookup-only: true
       - if: steps.cached.outputs.cache-hit != 'true'
         uses: ./.github/actions/setup
@@ -100,27 +146,27 @@ jobs:
         with:
           path: |
             ~/.opam
-            !~/.opam/rocq-web/emcc-sysroot
-          key: switch-partial-${{ hashFiles('.github/opam/*') }}-
-          restore-keys: switch-partial-${{ hashFiles('.github/opam/*') }}-
+            !~/.opam/${{ matrix.switch }}/emcc-sysroot
+          key: switch-partial-${{ matrix.which }}-${{ hashFiles('.github/opam/install.sh', '.github/opam/tools', format('.github/opam/{0}', matrix.which)) }}-
+          restore-keys: switch-partial-${{ matrix.which }}-${{ hashFiles('.github/opam/install.sh', '.github/opam/tools', format('.github/opam/{0}', matrix.which)) }}-
       - id: install
         if: steps.cached.outputs.cache-hit != 'true'
         timeout-minutes: 310
-        run: .github/opam/install.sh
+        run: .github/opam/install.sh ${{ matrix.which }}
       - if: always() && steps.cached.outputs.cache-hit != 'true' && steps.install.outcome != 'success' && steps.install.outcome != 'skipped'
         uses: actions/cache/save@v6
         with:
           path: |
             ~/.opam
-            !~/.opam/rocq-web/emcc-sysroot
-          key: switch-partial-${{ hashFiles('.github/opam/*') }}-${{ github.run_id }}-${{ github.run_attempt }}
+            !~/.opam/${{ matrix.switch }}/emcc-sysroot
+          key: switch-partial-${{ matrix.which }}-${{ hashFiles('.github/opam/install.sh', '.github/opam/tools', format('.github/opam/{0}', matrix.which)) }}-${{ github.run_id }}-${{ github.run_attempt }}
       - if: steps.install.outcome == 'success'
         uses: actions/cache/save@v6
         with:
           path: |
             ~/.opam
-            !~/.opam/rocq-web/emcc-sysroot
-          key: switch-${{ hashFiles('.github/opam/*') }}
+            !~/.opam/${{ matrix.switch }}/emcc-sysroot
+          key: switch-${{ matrix.which }}-${{ hashFiles('.github/opam/install.sh', '.github/opam/tools', format('.github/opam/{0}', matrix.which)) }}
 
   # ocaml-emcc builds these libraries the first time a program needs them,
   # again when it or the recipes change
@@ -128,46 +174,54 @@ jobs:
     needs: [plan, switch]
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    strategy:
+      matrix:
+        include:
+          - which: stable
+            switch: rocq-web
+            build: full
+          - which: latest
+            switch: rocq-web-latest
+            build: latest
     outputs:
       ocaml-emcc: ${{ steps.commits.outputs.ocaml-emcc }}
       c-of-ocaml: ${{ steps.commits.outputs.c-of-ocaml }}
-    env:
-      COQ_LSP: ${{ needs.plan.outputs.coq-lsp }}
     steps:
       - uses: actions/checkout@v7
+      - if: needs.plan.outputs.update == 'true'
+        uses: ./.github/actions/update
       - id: commits
         run: |
           echo "ocaml-emcc=$(git ls-remote https://github.com/rboudrouss/ocaml-emcc.git HEAD | cut -f1)" >> "$GITHUB_OUTPUT"
           echo "c-of-ocaml=$(git ls-remote https://github.com/rboudrouss/C_of_ocaml.git HEAD | cut -f1)" >> "$GITHUB_OUTPUT"
-      - if: env.COQ_LSP != ''
-        run: scripts/update-coq-lsp.sh "$COQ_LSP"
       - id: cached
         uses: actions/cache/restore@v6
         with:
-          path: ~/.opam/rocq-web/emcc-sysroot
-          key: sysroot-${{ steps.commits.outputs.ocaml-emcc }}-${{ steps.commits.outputs.c-of-ocaml }}-${{ hashFiles('emcc-recipes/**') }}
+          path: ~/.opam/${{ matrix.switch }}/emcc-sysroot
+          key: sysroot-${{ matrix.which }}-${{ steps.commits.outputs.ocaml-emcc }}-${{ steps.commits.outputs.c-of-ocaml }}-${{ hashFiles('emcc-recipes/**') }}
           lookup-only: true
       - if: steps.cached.outputs.cache-hit != 'true'
         uses: ./.github/actions/setup
       - if: steps.cached.outputs.cache-hit != 'true'
         uses: ./.github/actions/toolchain
         with:
+          which: ${{ matrix.which }}
           ocaml-emcc: ${{ steps.commits.outputs.ocaml-emcc }}
           c-of-ocaml: ${{ steps.commits.outputs.c-of-ocaml }}
       # an older sysroot, which ocaml-emcc updates
       - if: steps.cached.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v6
         with:
-          path: ~/.opam/rocq-web/emcc-sysroot
-          key: sysroot-${{ steps.commits.outputs.ocaml-emcc }}-${{ steps.commits.outputs.c-of-ocaml }}-${{ hashFiles('emcc-recipes/**') }}
-          restore-keys: sysroot-
+          path: ~/.opam/${{ matrix.switch }}/emcc-sysroot
+          key: sysroot-${{ matrix.which }}-${{ steps.commits.outputs.ocaml-emcc }}-${{ steps.commits.outputs.c-of-ocaml }}-${{ hashFiles('emcc-recipes/**') }}
+          restore-keys: sysroot-${{ matrix.which }}-
       - if: steps.cached.outputs.cache-hit != 'true'
-        run: make out/full/lsp_worker.js
+        run: make out/${{ matrix.build }}/lsp_worker.js BUILD=${{ matrix.build }}
       - if: steps.cached.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: ~/.opam/rocq-web/emcc-sysroot
-          key: sysroot-${{ steps.commits.outputs.ocaml-emcc }}-${{ steps.commits.outputs.c-of-ocaml }}-${{ hashFiles('emcc-recipes/**') }}
+          path: ~/.opam/${{ matrix.switch }}/emcc-sysroot
+          key: sysroot-${{ matrix.which }}-${{ steps.commits.outputs.ocaml-emcc }}-${{ steps.commits.outputs.c-of-ocaml }}-${{ hashFiles('emcc-recipes/**') }}
 
   build:
     needs: [plan, sysroot]
@@ -176,22 +230,30 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build: [full, compat]
-    env:
-      COQ_LSP: ${{ needs.plan.outputs.coq-lsp }}
+        include:
+          - build: full
+            which: stable
+            switch: rocq-web
+          - build: compat
+            which: stable
+            switch: rocq-web
+          - build: latest
+            which: latest
+            switch: rocq-web-latest
     steps:
       - uses: actions/checkout@v7
-      - if: env.COQ_LSP != ''
-        run: scripts/update-coq-lsp.sh "$COQ_LSP"
+      - if: needs.plan.outputs.update == 'true'
+        uses: ./.github/actions/update
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/toolchain
         with:
+          which: ${{ matrix.which }}
           ocaml-emcc: ${{ needs.sysroot.outputs.ocaml-emcc }}
           c-of-ocaml: ${{ needs.sysroot.outputs.c-of-ocaml }}
       - uses: actions/cache/restore@v6
         with:
-          path: ~/.opam/rocq-web/emcc-sysroot
-          key: sysroot-${{ needs.sysroot.outputs.ocaml-emcc }}-${{ needs.sysroot.outputs.c-of-ocaml }}-${{ hashFiles('emcc-recipes/**') }}
+          path: ~/.opam/${{ matrix.switch }}/emcc-sysroot
+          key: sysroot-${{ matrix.which }}-${{ needs.sysroot.outputs.ocaml-emcc }}-${{ needs.sysroot.outputs.c-of-ocaml }}-${{ hashFiles('emcc-recipes/**') }}
           fail-on-cache-miss: true
       - run: make ${{ matrix.build }}
       - uses: actions/upload-artifact@v7
@@ -203,19 +265,20 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: logs-${{ matrix.build }}
-          path: ~/.opam/rocq-web/emcc-sysroot/*/build/*/*.log
+          path: ~/.opam/${{ matrix.switch }}/emcc-sysroot/*/build/*/*.log
 
   deploy:
-    needs: [plan, build]
+    needs: [plan, sysroot, build]
     if: ${{ !cancelled() && (needs.plan.outputs.redo == 'site' || (needs.plan.outputs.redo == 'all' && needs.build.result == 'success')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      WRANGLER: npx --yes wrangler@4.165.0
       REDO: ${{ needs.plan.outputs.redo }}
-      COQ_LSP: ${{ needs.plan.outputs.coq-lsp }}
+      UPDATE: ${{ needs.plan.outputs.update }}
+      MESSAGE: ${{ needs.plan.outputs.message }}
+      TOOLCHAIN: ${{ needs.sysroot.outputs.ocaml-emcc }} ${{ needs.sysroot.outputs.c-of-ocaml }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -226,8 +289,9 @@ jobs:
       - uses: pnpm/action-setup@v6
         with:
           version: 12
-      - if: env.COQ_LSP != ''
-        run: scripts/update-coq-lsp.sh "$COQ_LSP"
+      - if: env.UPDATE == 'true'
+        uses: ./.github/actions/update
+      - run: echo "WRANGLER=npx --yes wrangler@$(cat .github/wrangler-version)" >> "$GITHUB_ENV"
       # This run's builds, or those of the last full build for the site only
       - uses: actions/download-artifact@v8
         with:
@@ -241,6 +305,12 @@ jobs:
           path: out/compat/web
           run-id: ${{ needs.plan.outputs.redo == 'site' && needs.plan.outputs.built-run || github.run_id }}
           github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-latest
+          path: out/latest/web
+          run-id: ${{ needs.plan.outputs.redo == 'site' && needs.plan.outputs.built-run || github.run_id }}
+          github-token: ${{ github.token }}
       # The commit of the programs, for the About panel
       - env:
           BUILT: ${{ needs.plan.outputs.built-commit }}
@@ -251,24 +321,25 @@ jobs:
       # The files on R2 come from the programs, unchanged
       - if: env.REDO == 'site'
         run: make dist cloudflare pages
-      # The commit this build stands for, the recipe's when it moved. If
+      # The commit this build stands for, the versions' when they moved. If
       # newer commits came meanwhile, it is not on main once rebased, and the
       # next push rebuilds everything.
       - if: env.REDO == 'all'
         run: |
           mkdir -p "$RUNNER_TEMP/built"
           cp out/.built-commit "$RUNNER_TEMP/built/commit"
-      - if: env.COQ_LSP != ''
+          echo "$TOOLCHAIN" > "$RUNNER_TEMP/built/toolchain"
+      - if: env.UPDATE == 'true'
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -qm "build(coq-lsp): ${COQ_LSP:0:8} of the v9.2 branch" emcc-recipes/coq-lsp/recipe.sh
-          git rev-parse HEAD > "$RUNNER_TEMP/built/commit"
+          git commit -qm "$MESSAGE"
+          if [ "$REDO" = all ]; then git rev-parse HEAD > "$RUNNER_TEMP/built/commit"; fi
           git pull -q --rebase
           git push
       - if: env.REDO == 'all'
         uses: actions/upload-artifact@v7
         with:
           name: built
-          path: ${{ runner.temp }}/built/commit
+          path: ${{ runner.temp }}/built/
           retention-days: 90

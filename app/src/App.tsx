@@ -58,7 +58,8 @@ export function App() {
   const ws = useWorkspace(log);
   const session = useRocqSession({ build, ws, log });
   const editor = useRef<EditorHandle>(null);
-  const doc = useDocument({ session, ws, editor, log });
+  const mobile = useMobile();
+  const doc = useDocument({ session, ws, editor, log, peek: mobile });
   const nav = useNavigation({ session, ws, doc, editor, packages: session.packages, log });
   const queries = useQueries({ session, ws, doc });
   const libs = useLibraries(ws, log);
@@ -72,7 +73,6 @@ export function App() {
     if (openedSpecs.length || location.hash.startsWith("#files=")) setPanel("files");
     else if (linkedLibraries.length) setPanel("packages");
   }, [setPanel]);
-  const mobile = useMobile();
   const keyboard = useKeyboard(mobile);
   // (a phone) the panels shown, over the page; the editor's part of the height
   const [drawer, setDrawer] = useState(false);
@@ -208,18 +208,20 @@ export function App() {
     const path = file?.startsWith(inWorkspace) ? file.slice(inWorkspace.length) : file?.replace(/^(\.\/)+/, "");
     return path && doc.produced.some(([p]) => p === path) ? path : null;
   };
-  const at = doc.goals?.now?.position;
+  const range = doc.goals?.now?.range;
   const sentence = useMemo(() => {
-    if (!at) return "";
+    if (!range) return "";
     const text = ws.read(active);
-    const s = sentences(text).filter((s) => s.start <= offsetAt(text, at)).pop();
-    return s ? text.slice(s.start, s.end) : "";
-  }, [at, active, ws]);
+    return text.slice(offsetAt(text, range.start), offsetAt(text, range.end));
+  }, [range, active, ws]);
   const goals = (
     <div className="goals" data-testid="goals">
       <Goals
         result={doc.goals?.now ?? null}
         before={doc.goals?.before ?? null}
+        diffs={doc.diffs}
+        setDiffs={doc.setDiffs}
+        printing={{ flags: doc.printing, options: doc.printingOptions, set: doc.setPrinting }}
         hint={hint}
         error={doc.stopped}
         output={written(sentence)}
@@ -299,7 +301,7 @@ export function App() {
             />
           </div>
           <div className="sidebar" hidden={shown !== "outline"}>
-            <OutlinePanel symbols={doc.symbols} goTo={closing(nav.goTo)} />
+            <OutlinePanel symbols={doc.symbols} proofs={doc.proofs} goTo={closing(nav.goTo)} />
           </div>
           <div className="sidebar" hidden={shown !== "search"}>
             <LibrarySearchPanel
@@ -312,6 +314,7 @@ export function App() {
           </div>
           <div className="sidebar" hidden={shown !== "packages"}>
             <PackagesPanel
+              build={build}
               packages={session.packages}
               libs={libs}
               insert={closing(insertLine)}

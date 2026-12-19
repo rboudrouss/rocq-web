@@ -1,0 +1,76 @@
+An interpretTo (stepForward, interpretToPoint...) received while the
+document is parsed is replayed once it is, instead of acting on the
+sentences parsed so far (none, right after an edit).
+
+diff --git a/language-server/dm/checkingManager.ml b/language-server/dm/checkingManager.ml
+index 06e079d7..4852c224 100644
+--- a/language-server/dm/checkingManager.ml
++++ b/language-server/dm/checkingManager.ml
+@@ -93,6 +93,8 @@ let pp_event fmt = function
+   | ExecutePromise { id } ->
+       Stdlib.Format.fprintf fmt "ExecutePromise %d" (Stateid.to_int id)
+ 
++let is_interpret_to = function InterpretTo _ -> true | _ -> false
++
+ let inject_em_event x = Sel.Event.map (fun e -> ExecutionManagerEvent e) x
+ let inject_em_events events = List.map inject_em_event events
+ let mk_interp_to_event mode tgt = [ Sel.now ~priority:PriorityManager.interp_to (InterpretTo (mode, tgt)) ]
+diff --git a/language-server/dm/checkingManager.mli b/language-server/dm/checkingManager.mli
+index 744ed9fa..f3d2df90 100644
+--- a/language-server/dm/checkingManager.mli
++++ b/language-server/dm/checkingManager.mli
+@@ -30,6 +30,7 @@ val set_options : settings -> unit
+ type event
+ 
+ val pp_event : Format.formatter -> event -> unit
++val is_interpret_to : event -> bool
+ 
+ type state
+ 
+diff --git a/language-server/dm/documentManager.ml b/language-server/dm/documentManager.ml
+index 6f6acdaf..4e6c4189 100644
+--- a/language-server/dm/documentManager.ml
++++ b/language-server/dm/documentManager.ml
+@@ -44,6 +44,7 @@ type state = {
+   checking_state : CheckingManager.state;
+   parsed_resolver : unit Sel.Promise.handler option;
+   deferred_requests : Jsonrpc.Request.t list;
++  postponed_interpret : CheckingManager.event option;
+   printing : Protocol.PrintingOptions.t; (* the Printing flags set by the user *)
+ }
+ type event =
+@@ -351,7 +352,7 @@ let init init_vs ~opts uri ~text =
+   let feedback_pipe, feedback_event = init_feedback_pipe ~doc_id in
+   let checking_state = CheckingManager.init init_vs ~feedback_pipe in
+   let parsebegin_event = mk_parsing_begin_event () in
+-  let state = { uri; opts; init_vs; document; document_state = Parsing; folding_entries_cache = ref None; feedback_pipe; pending_feedback = []; checking_state; printing = Protocol.PrintingOptions.empty; parsed_resolver = None; deferred_requests = [] } in
++  let state = { uri; opts; init_vs; document; document_state = Parsing; folding_entries_cache = ref None; feedback_pipe; pending_feedback = []; checking_state; printing = Protocol.PrintingOptions.empty; parsed_resolver = None; deferred_requests = []; postponed_interpret = None } in
+   state, [parsebegin_event;feedback_event]
+ 
+ (* The printing flags overridden by the user hold from the start of the
+@@ -374,7 +375,7 @@ let reset { uri; opts; init_vs; document; checking_state; feedback_pipe; printin
+   let document = Document.create_document ~doc_id start_vs.synterp text in
+   let feedback_pipe, feedback_event = init_feedback_pipe ~doc_id in
+   let checking_state = CheckingManager.reset checking_state start_vs ~feedback_pipe in
+-  let state = { uri; opts; init_vs; document; checking_state; document_state = Parsing; folding_entries_cache = ref None; feedback_pipe; pending_feedback = []; printing; parsed_resolver; deferred_requests } in
++  let state = { uri; opts; init_vs; document; checking_state; document_state = Parsing; folding_entries_cache = ref None; feedback_pipe; pending_feedback = []; printing; parsed_resolver; deferred_requests; postponed_interpret = None } in
+   let parsebegin_event = mk_parsing_begin_event () in
+   state, [parsebegin_event;feedback_event]
+ 
+@@ -428,9 +429,14 @@ let handle_event ev st =
+     | Some parsing_end_info ->
+       let st = validate_document st parsing_end_info in
+       let checking_state, events = CheckingManager.validate_document st.document st.checking_state in
+-      let state = handle_feedback_events { st with checking_state; pending_feedback = [] } st.pending_feedback in
+-      make_handled_event ~state:(state, full_view_update) ~events:(inject_im_events events) ()
++      let replay = match st.postponed_interpret with
++        | None -> []
++        | Some ev -> [Sel.now ~priority:PriorityManager.interp_to (InteractionManagerEvent ev)] in
++      let state = handle_feedback_events { st with checking_state; pending_feedback = []; postponed_interpret = None } st.pending_feedback in
++      make_handled_event ~state:(state, full_view_update) ~events:(inject_im_events events @ replay) ()
+     end
++  | InteractionManagerEvent ev when is_parsing st && CheckingManager.is_interpret_to ev ->
++    make_handled_event ~state:({ st with postponed_interpret = Some ev }, no_view_update) ()
+   | InteractionManagerEvent ev ->
+     let updates, handled_event = CheckingManager.handle_event ~uri:st.uri ~printing:st.printing st.document st.checking_state ev in
+     let st = { st with document = List.fold_left Document.update_checked st.document updates } in

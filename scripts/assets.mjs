@@ -29,8 +29,8 @@ const out = process.argv[3] ?? `out/${build}/web`;
 const prefix = process.env.OPAM_SWITCH_PREFIX;
 if (!prefix) throw new Error("OPAM_SWITCH_PREFIX: run it by make (make full), or eval \"$(make -s env)\" first");
 
-// The packages of the target's toolchain, whose coq-lsp is built by
-// ocaml-emcc from emcc-recipes/coq-lsp in its sysroot
+// The packages of the target's toolchain, whose vsrocq is built by
+// ocaml-emcc from emcc-recipes/vsrocq-language-server in its sysroot
 const sysroot = execFileSync(process.env.OCAML_EMCC ?? "ocaml-emcc", ["--target", "wasm64", "env", "--sysroot"], {
   encoding: "utf8",
 }).trim();
@@ -148,11 +148,6 @@ const summaries = execFileSync(join(tool, "vo-deps"), {
 rmSync(tool, { recursive: true, force: true });
 const library = new Map(summaries.map(([file, name]) => [name, "/" + relative(out, file)]));
 const pluginIndex = (p) => index.get(`/plugins/${p}.wasm`);
-// Rocq's plugins are loaded through serlib's, as in worker/lsp_worker.ml
-const serlib = (p) => {
-  const m = /^rocq-runtime\.plugins\.(.+)$/.exec(p);
-  return m && pluginIndex(`coq-lsp.serlib.${m[1]}`) !== undefined ? `coq-lsp.serlib.${m[1]}` : p;
-};
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const declared = new RegExp([...pkgs].sort((a, b) => b.length - a.length).map(esc).join("|"), "g");
 const deps = [];
@@ -162,7 +157,7 @@ for (const [file, , ...required] of summaries) {
   for (const m of s.matchAll(declared)) {
     const n = m[0].length, at = m.index;
     if (n < 32 ? s.charCodeAt(at - 1) === (0x20 | n) : s.charCodeAt(at - 2) === 9 && s.charCodeAt(at - 1) === n)
-      own.push(pluginIndex(serlib(m[0])));
+      own.push(pluginIndex(m[0]));
   }
   if (own.length) deps.push([index.get("/" + relative(out, file)), ...new Set(own)]);
 }
@@ -207,8 +202,10 @@ writeFileSync(
     version,
     // OCAMLRUNPARAM sets a minor heap of 32 MB. Otherwise Rocq sets 256 MB,
     // which takes 130 ms to clear at startup and makes no proof faster.
+    // Rocq checks that ROCQRUNTIMELIB/plugins exists.
     env: {
       ROCQLIB: "/coqlib",
+      ROCQRUNTIMELIB: "/",
       ROCQ_WEB_PLUGINS: "/plugins",
       OCAMLFIND_CONF: "/findlib/findlib.conf",
       OCAMLRUNPARAM: "s=4M,o=120",

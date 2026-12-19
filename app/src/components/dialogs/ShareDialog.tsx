@@ -228,11 +228,8 @@ export function ShareDialog({ start, ws, libs, opened, log, close }: Props) {
                 blog. It keeps its files in memory and saves nothing in the visitor's browser.
               </p>
               <p>
-                It works in any page in Chrome and Edge 137+ and in Firefox 153+. Editing there does not stop a long
-                computation, but Restart does.
-              </p>
-              <p>
-                Safari and older browsers need the page around it to be cross-origin isolated. Serve that page with{" "}
+                It needs the page around it to be cross-origin isolated, since Rocq runs in threads that share memory.
+                Serve that page with{" "}
                 <code>Cross-Origin-Opener-Policy: same-origin</code> and{" "}
                 <code>Cross-Origin-Embedder-Policy: require-corp</code>, or <code>credentialless</code>, which is
                 less strict with the page's other resources. This HTML already has the{" "}

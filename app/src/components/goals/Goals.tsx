@@ -1,14 +1,15 @@
 // The goals at the cursor: Rocq's documents laid out for the panel's
 // width, what the sentence changed highlighted (the goals before it), the
 // hypotheses folded by a click on their names.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Goal, GoalsResult, Hyp } from "../../lib/lsp";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { Goal, GoalsResult, Hyp, PrintingOption } from "../../lib/lsp";
 import { added, type Text } from "../../lib/pp";
 import { OutputLink } from "../ui/OutputLink";
 import { PpView } from "./Pp";
+import { PrintingMenu } from "./PrintingMenu";
 
 // The panel's width in characters
-function useColumns() {
+export function useColumns() {
   const ref = useRef<HTMLDivElement>(null);
   const [columns, setColumns] = useState(60);
   useLayoutEffect(() => {
@@ -26,11 +27,6 @@ function useColumns() {
   }, []);
   return [ref, columns] as const;
 }
-
-const stored = (key: string, d: boolean) => {
-  const v = localStorage.getItem(key);
-  return v === null ? d : v === "1";
-};
 
 function HypView({ hyp, before, width, diffs, folded, fold }: {
   hyp: Hyp;
@@ -116,19 +112,23 @@ const text = (m: Text | { level: number; text: Text }) => (typeof m === "object"
 
 // [result]: the goals after a sentence, [before]: before it (hint: shown
 // without goals; error: the one the checking stopped before)
-export function Goals({ result, before, hint, error, output, viewOutput }: {
+export function Goals({ result, before, diffs, setDiffs, printing, hint, error, output, viewOutput }: {
   result: GoalsResult | null;
   before: GoalsResult | null;
+  diffs: boolean;
+  setDiffs: (on: boolean) => void;
+  printing?: {
+    flags: Record<string, boolean>;
+    options: () => Promise<PrintingOption[]>;
+    set: (flags: Record<string, boolean>) => void;
+  };
   hint?: string;
   error?: string | null;
   output?: string | null;
   viewOutput?: (path: string) => void;
 }) {
   const [ref, width] = useColumns();
-  // (off by default, as in RocqIDE)
-  const [diffs, setDiffs] = useState(() => stored("rocq-web:diffs", false));
   const [folded, setFolded] = useState(new Set<string>());
-  useEffect(() => localStorage.setItem("rocq-web:diffs", diffs ? "1" : "0"), [diffs]);
   const fold = (name: string) =>
     setFolded((f) => {
       const g = new Set(f);
@@ -156,11 +156,14 @@ export function Goals({ result, before, hint, error, output, viewOutput }: {
     ));
   return (
     <div className="goals-view" ref={ref}>
-      {g && g.goals.length > 0 && (
-        <label className="diffs muted" title="Highlight what the last sentence changed">
-          <input type="checkbox" checked={diffs} onChange={(e) => setDiffs(e.target.checked)} /> changes
-        </label>
-      )}
+      <div className="goals-tools">
+        {printing && <PrintingMenu printing={printing.flags} options={printing.options} set={printing.set} />}
+        {g && g.goals.length > 0 && (
+          <label className="diffs muted" title="Highlight what the last sentence changed">
+            <input type="checkbox" checked={diffs} onChange={(e) => setDiffs(e.target.checked)} /> changes
+          </label>
+        )}
+      </div>
       {!result ? (
         <p className="muted">{hint ?? "Move the cursor into a proof."}</p>
       ) : g ? (

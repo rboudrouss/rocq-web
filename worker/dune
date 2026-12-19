@@ -1,35 +1,38 @@
-; coq-lsp's server, for a Web Worker. Its libraries are linked in, the
-; other plugins are side modules (the Makefile reads this list): the
-; plugins Corelib's prelude loads, with their serlib, start faster linked.
+; vsrocq's language server, for a Web Worker. The plugins Corelib's
+; prelude loads are linked in, which starts faster; the others are side
+; modules (the Makefile reads this list).
 (executable
  (name lsp_worker)
  (modules lsp_worker)
  (modes byte)
  (link_flags (-linkall))
  (libraries
-  coq-lsp.controller js_of_ocaml unix rocq_web_plugins lsp_io
-  rocq-runtime.plugins.ltac coq-lsp.serlib.ltac
-  rocq-runtime.plugins.number_string_notation coq-lsp.serlib.number_string_notation
-  rocq-runtime.plugins.tauto coq-lsp.serlib.tauto
-  rocq-runtime.plugins.cc_core coq-lsp.serlib.cc_core
-  rocq-runtime.plugins.cc coq-lsp.serlib.cc
-  rocq-runtime.plugins.firstorder_core coq-lsp.serlib.firstorder_core
-  rocq-runtime.plugins.firstorder coq-lsp.serlib.firstorder))
+  vsrocq-language-server.vsrocqtop vsrocq-language-server.dm
+  vsrocq-language-server.memprof-limits sel rocq-runtime.sysinit threads.posix rocq_web_plugins
+  rocq-runtime.plugins.ltac
+  rocq-runtime.plugins.number_string_notation
+  rocq-runtime.plugins.tauto
+  rocq-runtime.plugins.cc_core
+  rocq-runtime.plugins.cc
+  rocq-runtime.plugins.firstorder_core
+  rocq-runtime.plugins.firstorder))
 
 ; Rocq (rocq compile/repl) with its plugins loaded as wasm side modules:
-; the libraries of lsp_worker, the plugins being built against it
+; the packages of lsp_worker, the plugins being built against it, without
+; vsrocq's own (its options are Rocq's toplevel's too)
 (executable
  (name rocq_web)
  (modules rocq_web)
  (modes byte)
  (link_flags (-linkall))
  (libraries
-  rocq-runtime.toplevel coq-lsp.controller js_of_ocaml unix rocq_web_plugins
-  rocq-runtime.plugins.ltac coq-lsp.serlib.ltac
-  rocq-runtime.plugins.number_string_notation coq-lsp.serlib.number_string_notation
-  rocq-runtime.plugins.tauto coq-lsp.serlib.tauto
-  rocq-runtime.plugins.cc_core coq-lsp.serlib.cc_core
-  rocq-runtime.plugins.cc coq-lsp.serlib.cc
-  rocq-runtime.plugins.firstorder_core coq-lsp.serlib.firstorder_core
-  rocq-runtime.plugins.firstorder coq-lsp.serlib.firstorder))
-
+  rocq-runtime.toplevel threads.posix rocq_web_plugins
+  lsp sel base sexplib ppx_sexp_conv.runtime-lib ppx_deriving.runtime
+  vsrocq-language-server.memprof-limits
+  rocq-runtime.plugins.ltac
+  rocq-runtime.plugins.number_string_notation
+  rocq-runtime.plugins.tauto
+  rocq-runtime.plugins.cc_core
+  rocq-runtime.plugins.cc
+  rocq-runtime.plugins.firstorder_core
+  rocq-runtime.plugins.firstorder))
