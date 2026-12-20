@@ -146,6 +146,7 @@ export function useRocqSession({ build, ws, log }: { build: string; ws: Workspac
           }
         },
         progress: (u, unchecked, checked) => events.current.progress?.(u, unchecked, checked),
+        settled: () => setFetching(null),
         log,
       },
       build === "compat" ? 1 : 4,
@@ -153,6 +154,7 @@ export function useRocqSession({ build, ws, log }: { build: string; ws: Workspac
     client.current = c;
     ready.current = false;
     setStatus("starting");
+    setFetching(null);
     const w = wsRef.current;
     project.current = new Project(
       c,

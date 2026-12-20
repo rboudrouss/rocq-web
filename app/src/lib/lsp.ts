@@ -56,6 +56,8 @@ type Handlers = {
   diagnostics?: (uri: string, version: number, diagnostics: Diagnostic[]) => void;
   status?: (status: string) => void;
   progress?: (uri: string, unchecked: Range[], checked: Range[]) => void;
+  // no document left to check (vsrocq loads the Requires as it parses, unchecked)
+  settled?: () => void;
   log?: (message: string) => void;
   // a file of the libraries downloaded by the worker (web/rocq-web-fs.js)
   fetch?: (path: string, size: number) => void;
@@ -208,6 +210,7 @@ export class LspClient {
           this.busy.add(u);
           if (this.busy.size === 1) h.status?.("Busy");
         } else if (!unchecked.length && this.busy.delete(u) && this.busy.size === 0) h.status?.("Idle");
+        if (this.busy.size === 0) h.settled?.();
         break;
       }
       case "prover/proofView": {
