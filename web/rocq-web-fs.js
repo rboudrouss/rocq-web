@@ -75,18 +75,21 @@ if (!ENVIRONMENT_IS_PTHREAD && !(typeof process == "object" && process.versions 
       };
       postMessage("ready");
     };
-    var parallel = null;
+    // (kept from its creation: Firefox collects a Worker nothing
+    // references, and its answer never comes)
+    var downloader = null;
+    var parallel = false;
     var started =
       typeof SharedArrayBuffer == "function" && self.crossOriginIsolated && typeof Worker == "function"
         ? new Promise(function (resolve) {
             try {
               var url = URL.createObjectURL(new Blob(["(" + fetcher + ")()"], { type: "text/javascript" }));
-              var w = new Worker(url);
-              w.onmessage = function () {
-                parallel = w;
+              downloader = new Worker(url);
+              downloader.onmessage = function () {
+                parallel = true;
                 resolve();
               };
-              w.onerror = function () {
+              downloader.onerror = function () {
                 resolve();
               };
             } catch (e) {
@@ -128,7 +131,7 @@ if (!ENVIRONMENT_IS_PTHREAD && !(typeof process == "object" && process.versions 
         n.rocqWebPending = { status: new Int32Array(status), index: k, data: new SharedArrayBuffer(n.usedBytes) };
         return { url: n.rocqWebUrl, data: n.rocqWebPending.data };
       });
-      parallel.postMessage({ status: status, files: files });
+      downloader.postMessage({ status: status, files: files });
     };
     // A file node of MEMFS whose contents are fetched on its first read
     var lazyFile = function (i, path, url, size) {
