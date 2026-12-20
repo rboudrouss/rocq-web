@@ -57,6 +57,12 @@ aside h2 { font-size: 0.8rem; text-transform: uppercase; color: #777; margin: 0.
 .editor .cm-doc-pre { background-image: linear-gradient(#eceef1, #eceef1); }
 .editor .cm-doc-pre .cm-doc-code { background: none; }
 .editor .cm-doc-hr { color: transparent; background: linear-gradient(#c8ccd2, #c8ccd2) center / 100% 1px no-repeat; }
+/* The gutter's problems (components/editor/problems.ts) */
+.editor .cm-gutter-problems { width: 16px; }
+.cm-problem { width: 7px; height: 7px; margin: calc(0.7em - 3.5px) auto 0; border-radius: 50%; }
+.cm-problem-error { background: #e51400; }
+.cm-problem-warning { background: #bf8803; }
+.cm-problem-info, .cm-problem-hint { background: #1a85ff; }
 /* Find and replace, over the editor (components/editor/find.tsx) */
 .editor .cm-editor .cm-panels.cm-panels-top { position: absolute; top: 0; left: auto; right: 14px; max-width: calc(100% - 28px); border: none; background: none; z-index: 5; }
 .cm-find-widget { display: flex; gap: 2px; padding: 4px; border-radius: 0 0 4px 4px; background: #f3f3f3; color: #1d1d1f; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); font-family: system-ui, sans-serif; font-size: 13px; }
@@ -247,6 +253,8 @@ button.info:hover, button.info[aria-expanded="true"] { color: #3b6fd8; }
   .editor .cm-doc-block { background: #23262c; border-left-color: #3d4350; }
   .editor .cm-doc-pre { background-image: linear-gradient(#2c313a, #2c313a); }
   .editor .cm-doc-hr { background-image: linear-gradient(#4b5260, #4b5260); }
+  .cm-problem-error { background: #f14c4c; }
+  .cm-problem-warning { background: #cca700; }
   .cm-find-widget { background: #252526; color: #ccc; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }
   .cm-find-field { background: #3c3c3c; border-color: #3c3c3c; }
   .cm-find-widget button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); }

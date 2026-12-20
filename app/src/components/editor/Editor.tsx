@@ -3,7 +3,7 @@
 import { autocompletion, type CompletionContext, type CompletionResult } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { codeFolding, defaultHighlightStyle, foldGutter, foldKeymap, foldService, syntaxHighlighting } from "@codemirror/language";
-import { type Diagnostic as CmDiagnostic, lintGutter, setDiagnostics } from "@codemirror/lint";
+import { setDiagnostics } from "@codemirror/lint";
 import { Compartment, EditorState, StateEffect, StateField, type Text } from "@codemirror/state";
 import { highlightSelectionMatches } from "@codemirror/search";
 import { Decoration, EditorView, highlightActiveLine, hoverTooltip, keymap, lineNumbers } from "@codemirror/view";
@@ -13,6 +13,7 @@ import { oneDark } from "@codemirror/theme-one-dark";
 import { rocq } from "../../lib/rocq-syntax";
 import { find } from "./find";
 import { ctrlLink } from "./link";
+import { problems, toCm } from "./problems";
 import { type Theme, onTheme, theme } from "../../lib/theme";
 import { unicode } from "../../lib/unicode";
 
@@ -127,8 +128,6 @@ const position = (doc: Text, pos: number): Position => {
   return { line: line.number - 1, character: pos - line.from };
 };
 
-const severities = ["error", "error", "warning", "info", "hint"] as const;
-
 export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -215,7 +214,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
           EditorState.readOnly.of(!!callbacks.current.readOnly),
           themed.of(colors(theme())),
           callbacks.current.plain ? [] : rocq,
-          lintGutter(),
+          problems,
           find,
           folds,
           foldable,
@@ -272,28 +271,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
   useImperativeHandle(ref, () => ({
     setDiagnostics(ds) {
       const v = view.current;
-      if (!v) return;
-      const doc = v.state.doc;
-      const cm: CmDiagnostic[] = ds.map((d) => {
-        const from = offset(doc, d.range.start);
-        const fixes = d.code === "quickfix-replace" ? (d.data ?? []) : [];
-        return {
-          from,
-          to: Math.max(offset(doc, d.range.end), from),
-          severity: severities[d.severity] ?? "info",
-          message: d.message,
-          // (the fix's place from the diagnostic's, which follows the edits)
-          actions: fixes.map((f) => {
-            const start = offset(doc, f.range.start) - from;
-            const length = offset(doc, f.range.end) - offset(doc, f.range.start);
-            return {
-              name: `Replace with ${f.text}`,
-              apply: (v: EditorView, at: number) => v.dispatch({ changes: { from: at + start, to: at + start + length, insert: f.text } }),
-            };
-          }),
-        };
-      });
-      v.dispatch(setDiagnostics(v.state, cm));
+      if (v) v.dispatch(setDiagnostics(v.state, toCm(v.state.doc, ds)));
     },
     setProcessing(rs) {
       view.current?.dispatch({ effects: setProcessingEffect.of(rs) });

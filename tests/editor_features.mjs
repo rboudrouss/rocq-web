@@ -1,5 +1,6 @@
 // What the editor takes from vsrocq (headless Chromium, as tests/browser.mjs):
-// Rocq's quick fixes; find and replace (Ctrl+F, Ctrl+H); the occurrences of
+// Rocq's quick fixes, the gutter's marks following the edits; find and
+// replace (Ctrl+F, Ctrl+H); the occurrences of
 // the word at the cursor; the proofs
 // not done marked in the outline; the hypotheses' types on hover; Rocq's
 // Printing flags in the goals panel, kept after a reload; folding.
@@ -41,6 +42,19 @@ if (await fix.isVisible()) {
   await page.waitForTimeout(300);
   check((await doc()).includes("Check Nat.add."), `the fix applied: ${JSON.stringify((await doc()).split("\n")[1])}`);
 }
+
+await page.evaluate(() => {
+  const v = window.rocqView;
+  v.dispatch({ changes: { from: v.state.doc.length, insert: "Check plus'.\n" } });
+});
+await page.waitForSelector(".cm-gutter-problems .cm-problem-warning", { timeout: 60000 }).catch(() => {});
+await page.waitForSelector('.status[data-status="Idle"]', { timeout: 60000 });
+await page.evaluate(() => {
+  const v = window.rocqView;
+  const at = v.state.doc.toString().lastIndexOf("Check plus'.");
+  v.dispatch({ changes: { from: at, to: at + "Check plus'.".length } });
+});
+check((await page.locator(".cm-gutter-problems .cm-problem-warning").count()) === 0, "the warning's text deleted: its mark in the gutter too");
 
 await page.evaluate(() => window.rocqView.focus());
 await page.keyboard.press("Control+f");
