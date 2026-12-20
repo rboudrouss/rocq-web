@@ -1,7 +1,6 @@
 // What the editor takes from vsrocq (headless Chromium, as tests/browser.mjs):
-// Rocq's quick fixes, the gutter's marks following the edits; find and
-// replace (Ctrl+F, Ctrl+H); the occurrences of
-// the word at the cursor; the proofs
+// Rocq's quick fixes (the hover's link, Ctrl+.), the gutter's marks following
+// the edits; find and replace (Ctrl+F, Ctrl+H); the occurrences of the word at the cursor; the proofs
 // not done marked in the outline; the hypotheses' types on hover; Rocq's
 // Printing flags in the goals panel, kept after a reload; folding.
 //   node tests/editor_features.mjs
@@ -34,15 +33,33 @@ await page.waitForSelector(".cm-lintRange-warning", { timeout: 60000 });
 await page.waitForSelector('.status[data-status="Idle"]', { timeout: 60000 });
 await page.waitForTimeout(1000);
 await page.locator(".cm-lintRange-warning").first().hover();
-const fix = page.locator(".cm-diagnosticAction", { hasText: "Nat.add" });
-await fix.waitFor({ timeout: 10000 }).catch(() => {});
-check(await fix.isVisible(), "the deprecation's fix offered");
-if (await fix.isVisible()) {
-  await fix.click();
+const link = page.locator(".cm-quickfix-link button");
+await link.waitFor({ timeout: 10000 }).catch(() => {});
+check(await link.isVisible(), "the hover's Quick Fix link");
+if (await link.isVisible()) {
+  await link.click();
+  const fix = page.locator(".cm-quickfix li", { hasText: "Nat.add" });
+  check(await fix.isVisible(), "the deprecation's fix offered");
+  await page.keyboard.press("Enter");
   await page.waitForTimeout(300);
   check((await doc()).includes("Check Nat.add."), `the fix applied: ${JSON.stringify((await doc()).split("\n")[1])}`);
 }
-
+await page.evaluate(() => {
+  const v = window.rocqView;
+  v.dispatch({ changes: { from: v.state.doc.length, insert: "Check plus'.\n" } });
+});
+await page.waitForSelector(".cm-gutter-problems .cm-problem-warning", { timeout: 60000 }).catch(() => {});
+await page.waitForSelector('.status[data-status="Idle"]', { timeout: 60000 });
+await page.evaluate(() => {
+  const v = window.rocqView;
+  const at = v.state.doc.toString().lastIndexOf("plus'");
+  v.dispatch({ selection: { anchor: at + 1 } });
+  v.focus();
+});
+await page.keyboard.press("Control+.");
+await page.keyboard.press("Enter");
+await page.waitForTimeout(300);
+check(!(await doc()).includes("Check plus'"), "Ctrl+. then Enter");
 await page.evaluate(() => {
   const v = window.rocqView;
   v.dispatch({ changes: { from: v.state.doc.length, insert: "Check plus'.\n" } });

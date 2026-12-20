@@ -57,12 +57,23 @@ aside h2 { font-size: 0.8rem; text-transform: uppercase; color: #777; margin: 0.
 .editor .cm-doc-pre { background-image: linear-gradient(#eceef1, #eceef1); }
 .editor .cm-doc-pre .cm-doc-code { background: none; }
 .editor .cm-doc-hr { color: transparent; background: linear-gradient(#c8ccd2, #c8ccd2) center / 100% 1px no-repeat; }
-/* The gutter's problems (components/editor/problems.ts) */
+/* The gutter's problems and the quick fixes (components/editor/problems.ts) */
 .editor .cm-gutter-problems { width: 16px; }
 .cm-problem { width: 7px; height: 7px; margin: calc(0.7em - 3.5px) auto 0; border-radius: 50%; }
 .cm-problem-error { background: #e51400; }
 .cm-problem-warning { background: #bf8803; }
 .cm-problem-info, .cm-problem-hint { background: #1a85ff; }
+.cm-problem.cm-problem-fix { display: flex; justify-content: center; width: auto; height: auto; margin-top: 0.1em; background: none; color: #d19e00; cursor: pointer; }
+.editor .cm-tooltip:has(> .cm-quickfix) { border-radius: 5px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
+.cm-quickfix { padding: 4px; min-width: 12rem; font-family: system-ui, sans-serif; font-size: 13px; }
+.cm-quickfix ul { list-style: none; margin: 0; padding: 0; }
+.cm-quickfix li { padding: 3px 10px; border-radius: 3px; white-space: nowrap; cursor: pointer; }
+.cm-quickfix li[aria-selected="true"] { background: #0060c0; color: #fff; }
+.cm-quickfix-none { padding: 3px 8px; color: #777; }
+.cm-quickfix-link { display: flex; align-items: center; gap: 0.5rem; margin-top: 4px; padding-top: 4px; border-top: 1px solid #ddd; font-family: system-ui, sans-serif; font-size: 12px; white-space: normal; }
+.cm-quickfix-link button { padding: 0; border: none; background: none; color: #006ab1; }
+.cm-quickfix-link button:hover { text-decoration: underline; }
+.cm-quickfix-link kbd { color: #777; }
 /* Find and replace, over the editor (components/editor/find.tsx) */
 .editor .cm-editor .cm-panels.cm-panels-top { position: absolute; top: 0; left: auto; right: 14px; max-width: calc(100% - 28px); border: none; background: none; z-index: 5; }
 .cm-find-widget { display: flex; gap: 2px; padding: 4px; border-radius: 0 0 4px 4px; background: #f3f3f3; color: #1d1d1f; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); font-family: system-ui, sans-serif; font-size: 13px; }
@@ -255,6 +266,10 @@ button.info:hover, button.info[aria-expanded="true"] { color: #3b6fd8; }
   .editor .cm-doc-hr { background-image: linear-gradient(#4b5260, #4b5260); }
   .cm-problem-error { background: #f14c4c; }
   .cm-problem-warning { background: #cca700; }
+  .cm-problem.cm-problem-fix { background: none; color: #ffcc00; }
+  .cm-quickfix li[aria-selected="true"] { background: #04395e; }
+  .cm-quickfix-link { border-color: #454545; }
+  .cm-quickfix-link button { color: #3794ff; }
   .cm-find-widget { background: #252526; color: #ccc; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }
   .cm-find-field { background: #3c3c3c; border-color: #3c3c3c; }
   .cm-find-widget button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); }
