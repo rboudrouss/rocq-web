@@ -56,7 +56,7 @@ await page.goto(url);
 await start();
 
 // step by step
-check((await page.locator("header select").inputValue()) === "step", "step by step by default");
+check((await page.locator("header select:not(.rocq-choice)").inputValue()) === "step", "step by step by default");
 await page.waitForTimeout(1500);
 check((await problems()).length === 0, `nothing checked: ${await problems()}`);
 check((await goalsText()).includes("Nothing checked yet"), `the hint: ${await goalsText()}`);
@@ -102,10 +102,10 @@ await page.waitForTimeout(1000);
 check((await checkedLines()) === 1, `Alt+Down, the focus out of the editor: ${await checkedLines()} line checked`);
 
 // checking as it changes (kept after a reload)
-await page.selectOption("header select", "all");
+await page.selectOption("header select:not(.rocq-choice)", "all");
 await page.reload();
 await start();
-check((await page.locator("header select").inputValue()) === "all", "checking as it changes after a reload");
+check((await page.locator("header select:not(.rocq-choice)").inputValue()) === "all", "checking as it changes after a reload");
 check((await page.locator("header .nav").count()) === 0, "no step buttons");
 await page.waitForSelector(".problems li", { timeout: 30000 });
 await page.locator(".cm-content").click();
