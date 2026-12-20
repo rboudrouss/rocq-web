@@ -1,5 +1,6 @@
 // What the editor takes from vsrocq (headless Chromium, as tests/browser.mjs):
-// Rocq's quick fixes; the occurrences of the word at the cursor; the proofs
+// Rocq's quick fixes; find and replace (Ctrl+F, Ctrl+H); the occurrences of
+// the word at the cursor; the proofs
 // not done marked in the outline; the hypotheses' types on hover; Rocq's
 // Printing flags in the goals panel, kept after a reload; folding.
 //   node tests/editor_features.mjs
@@ -40,6 +41,21 @@ if (await fix.isVisible()) {
   await page.waitForTimeout(300);
   check((await doc()).includes("Check Nat.add."), `the fix applied: ${JSON.stringify((await doc()).split("\n")[1])}`);
 }
+
+await page.evaluate(() => window.rocqView.focus());
+await page.keyboard.press("Control+f");
+await page.keyboard.type("Nat.add");
+await page.waitForTimeout(200);
+const count = await page.locator(".cm-find-count").textContent();
+const total = (await doc()).split("Nat.add").length - 1;
+check(new RegExp(`^[1-9] of ${total}$`).test(count), `Ctrl+F: the matches counted (${count}, ${total} in the text)`);
+await page.keyboard.press("Control+h");
+await page.keyboard.type("Nat.mul");
+await page.keyboard.press("Control+Alt+Enter");
+await page.waitForTimeout(200);
+check(!(await doc()).includes("Nat.add") && (await doc()).includes("Check Nat.mul."), "Ctrl+H: all replaced");
+await page.keyboard.press("Escape");
+check(!(await page.locator(".cm-find-widget").isVisible()), "Escape closes it");
 
 // (plus and plus' are other words)
 await page.evaluate(() => {

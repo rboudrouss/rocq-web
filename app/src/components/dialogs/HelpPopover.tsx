@@ -1,4 +1,6 @@
-import { navLabel } from "../../lib/keys";
+import { isMac, navLabel } from "../../lib/keys";
+
+const mod = isMac ? "⌘" : "Ctrl+";
 
 // The keyboard shortcuts (the navigation's, RocqIDE's)
 const shortcuts = [
@@ -7,6 +9,7 @@ const shortcuts = [
   [`${navLabel("Home")}, ${navLabel("End")}`, "Back to the start, check up to the end"],
   ["F8, Shift+F8", "Next or previous error or warning"],
   ["F12, Ctrl+click", "Go to the definition"],
+  [`${mod}F, ${mod}H`, "Find, find and replace"],
   ["Ctrl+Space", "Complete a name, or a symbol after a backslash (\\forall)"],
   ["Right click (files)", "New file or folder, import, project files, rename, download"],
 ];

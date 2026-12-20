@@ -11,6 +11,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import type { CompletionItem, Diagnostic, Hover, Position, Range } from "../../lib/lsp";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { rocq } from "../../lib/rocq-syntax";
+import { find } from "./find";
 import { ctrlLink } from "./link";
 import { type Theme, onTheme, theme } from "../../lib/theme";
 import { unicode } from "../../lib/unicode";
@@ -215,6 +216,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(props, ref
           themed.of(colors(theme())),
           callbacks.current.plain ? [] : rocq,
           lintGutter(),
+          find,
           folds,
           foldable,
           codeFolding(),

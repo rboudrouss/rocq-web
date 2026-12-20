@@ -76,8 +76,10 @@ works, and `native_compute` falls back to Rocq's VM with the same results.
 | Alt+Home, Alt+End | check up to the start, the end |
 | F8, Shift+F8 | next, previous problem |
 | F12, Ctrl+click | go to definition |
+| Ctrl+F, Ctrl+H | find, find and replace (Alt+C, Alt+W, Alt+R: case, whole word, regular expression) |
 
-On macOS, Ctrl+Cmd replaces Alt in the arrow, Home and End keys. The header
+On macOS, Ctrl+Cmd replaces Alt in the arrow, Home and End keys, and Cmd
+replaces Ctrl in Ctrl+F and Ctrl+H. The header
 has buttons for the same moves.
 
 **Goals.** Goals are laid out for the panel's width, with foldable
