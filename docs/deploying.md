@@ -114,7 +114,10 @@ The opam switches (`.github/opam/`, stable and latest) are installed once
 and kept in GitHub's cache, again when their files change. Its install takes hours, so a run
 stopped by the 6 hour limit saves what it installed and the next run goes on
 from there. ocaml-emcc's libraries for wasm64 are cached the same way, by
-the commits of ocaml-emcc and c_of_ocaml and the recipes, for each switch.
+the switch's files, emsdk's version, the commits of ocaml-emcc and
+c_of_ocaml and the recipes, for each switch. They are built from scratch
+when the switch or emsdk changes, since ocaml-emcc does not rebuild a recipe
+whose dependencies moved.
 `full`, `compat` and `latest` are then built in parallel, and kept 90 days
 as artifacts.
 
