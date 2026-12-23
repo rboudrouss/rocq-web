@@ -3,12 +3,16 @@ description: Disk space, opam, node and pnpm, emsdk
 runs:
   using: composite
   steps:
-    # The runner's SDKs that the build does not use, for about 30 GB
+    # The runner's SDKs that the build does not use, for about 30 GB, on a
+    # runner with less than 30 GB free (deleting them takes minutes)
     - name: Free disk space
       shell: bash
       run: |
-        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
         df -h /
+        if [ "$(df --output=avail -BG / | tail -1 | tr -dc 0-9)" -lt 30 ]; then
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+        fi
     - name: System packages
       shell: bash
       run: |
