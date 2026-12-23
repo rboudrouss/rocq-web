@@ -255,7 +255,7 @@ jobs:
           path: ~/.opam/${{ matrix.switch }}/emcc-sysroot
           key: sysroot-${{ matrix.which }}-${{ hashFiles('.github/actions/setup/action.yml', '.github/opam/install.sh', '.github/opam/tools', format('.github/opam/{0}', matrix.which)) }}-${{ needs.sysroot.outputs.ocaml-emcc }}-${{ needs.sysroot.outputs.c-of-ocaml }}-${{ hashFiles('emcc-recipes/**') }}
           fail-on-cache-miss: true
-      - run: make ${{ matrix.build }}
+      - run: make ${{ matrix.build }} WEB_ONLY=1
       - uses: actions/upload-artifact@v7
         with:
           name: web-${{ matrix.build }}

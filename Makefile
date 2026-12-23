@@ -22,6 +22,7 @@
 #                    to save memory)
 #   STACK            emscripten's C stack (64MB by default for compat)
 #   NO_TAIL_CALLS=1  compat without wasm tail calls (docs/status.md)
+#   WEB_ONLY=1       without rocq_web.js, which only the tests use
 #   OCAML_EMCC_JOBS  parallel C compilation in ocaml-emcc (environment variable)
 # The toolchain and deployment variables are described below.
 # make -k keeps going past a plugin that fails.
@@ -122,7 +123,7 @@ full compat latest:
 # web/, what the page serves (the worker and Rocq's files, see
 # scripts/assets.mjs)
 build:
-	$(MAKE) -j3 $(OUT)/rocq_web.js $(OUT)/lsp_worker.js $(OUT)/web/lsp_worker.js
+	$(MAKE) -j3 $(if $(WEB_ONLY),,$(OUT)/rocq_web.js) $(OUT)/lsp_worker.js $(OUT)/web/lsp_worker.js
 	$(MAKE) plugins
 	node scripts/assets.mjs $(BUILD) $(OUT)/web
 
