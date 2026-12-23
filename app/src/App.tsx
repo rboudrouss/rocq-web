@@ -295,7 +295,7 @@ export function App() {
         className={panel && !embedded && !mobile ? "with-sidebar" : ""}
         style={mobile ? ({ "--split": `${split * 100}%` } as CSSProperties) : undefined}
       >
-        {!embedded && !mobile && <ActivityBar shown={panel} show={setPanel} />}
+        {!embedded && !mobile && <ActivityBar shown={panel} show={setPanel} themeToggle />}
         <aside className="left" hidden={embedded || (mobile ? !drawer : panel === null)}>
           {mobile && <ActivityBar shown={shown} show={(p) => p && setPanel(p)} />}
           <div className="sidebar" hidden={shown !== "files"}>

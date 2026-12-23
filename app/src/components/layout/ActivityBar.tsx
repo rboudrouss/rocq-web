@@ -1,7 +1,8 @@
 // The icons on the left: which panel the sidebar shows, a click on the
 // one shown closing it
-import { BookOpen, Files, Info, ListTree, Package, Search } from "lucide-react";
+import { BookOpen, Files, Info, ListTree, Moon, Package, Search, Sun } from "lucide-react";
 import type { ReactNode } from "react";
+import { useTheme } from "../../lib/theme";
 import "./layout.css";
 
 export type PanelId = "files" | "outline" | "search" | "packages" | "examples" | "about";
@@ -19,26 +20,41 @@ export function ActivityBar({
   shown,
   show,
   badges = {},
+  themeToggle = false,
 }: {
   shown: PanelId | null;
   show: (p: PanelId | null) => void;
   badges?: Partial<Record<PanelId, ReactNode>>;
+  themeToggle?: boolean;
 }) {
+  const [theme, toggleTheme] = useTheme();
+  const other = theme === "dark" ? "Light mode" : "Dark mode";
+  const button = (p: (typeof panels)[number]) => (
+    <button
+      key={p.id}
+      className={shown === p.id ? "on" : ""}
+      title={shown === p.id ? `${p.title} (click to close)` : p.title}
+      aria-label={p.title}
+      aria-pressed={shown === p.id}
+      onClick={() => show(shown === p.id ? null : p.id)}
+    >
+      {p.icon}
+      {badges[p.id] !== undefined && <span className="activity-badge">{badges[p.id]}</span>}
+    </button>
+  );
+  const top = themeToggle ? panels.filter((p) => p.id !== "about") : panels;
   return (
     <nav className="activity" aria-label="Panels">
-      {panels.map((p) => (
-        <button
-          key={p.id}
-          className={shown === p.id ? "on" : ""}
-          title={shown === p.id ? `${p.title} (click to close)` : p.title}
-          aria-label={p.title}
-          aria-pressed={shown === p.id}
-          onClick={() => show(shown === p.id ? null : p.id)}
-        >
-          {p.icon}
-          {badges[p.id] !== undefined && <span className="activity-badge">{badges[p.id]}</span>}
-        </button>
-      ))}
+      {top.map(button)}
+      {themeToggle && (
+        <>
+          <span className="activity-spacer" />
+          <button onClick={toggleTheme} title={other} aria-label={other}>
+            {theme === "dark" ? <Sun size={20} /> : <Moon size={20} />}
+          </button>
+          {button(panels.find((p) => p.id === "about")!)}
+        </>
+      )}
     </nav>
   );
 }

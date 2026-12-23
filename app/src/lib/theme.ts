@@ -1,4 +1,4 @@
-// Light or dark: the user's choice (the header's button), else the system's
+// Light or dark: the user's choice (the activity bar's button), else the system's
 import { useEffect, useState } from "react";
 
 export type Theme = "light" | "dark";

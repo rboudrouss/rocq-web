@@ -159,9 +159,11 @@ export function Header(p: Props) {
       <button className="help-button" onClick={p.help} title="Keyboard shortcuts" aria-label="Keyboard shortcuts">
         <CircleHelp size={15} />
       </button>
-      <button className="help-button" onClick={toggleTheme} title={other} aria-label={other}>
-        {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
-      </button>
+      {p.embedded && (
+        <button className="help-button" onClick={toggleTheme} title={other} aria-label={other}>
+          {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+        </button>
+      )}
     </header>
   );
 }
