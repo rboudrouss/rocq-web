@@ -26,8 +26,8 @@ on:
 permissions:
   # the versions moved, pushed with GITHUB_TOKEN, which starts no other run
   contents: write
-  # the artifacts of earlier runs
-  actions: read
+  # the artifacts of earlier runs, and deleting the caches replaced
+  actions: write
 
 concurrency:
   group: deploy
@@ -167,6 +167,12 @@ jobs:
             ~/.opam
             !~/.opam/${{ matrix.switch }}/emcc-sysroot
           key: switch-${{ matrix.which }}-${{ hashFiles('.github/opam/install.sh', '.github/opam/tools', format('.github/opam/{0}', matrix.which)) }}
+      # The switches it replaces, and the partial installs
+      - if: steps.install.outcome == 'success'
+        run: |
+          gh cache list -R "$GITHUB_REPOSITORY" --key switch- -L 100 --json id,key \
+            --jq '.[] | select(.key != "${{ steps.cached.outputs.cache-primary-key }}" and (.key | startswith("switch-${{ matrix.which }}-") or startswith("switch-partial-${{ matrix.which }}-"))) | .id' |
+            xargs -r -n1 gh cache delete -R "$GITHUB_REPOSITORY"
 
   # ocaml-emcc builds these libraries the first time a program needs them,
   # again when it or the recipes change
@@ -222,6 +228,12 @@ jobs:
         with:
           path: ~/.opam/${{ matrix.switch }}/emcc-sysroot
           key: sysroot-${{ matrix.which }}-${{ hashFiles('.github/actions/setup/action.yml', '.github/opam/install.sh', '.github/opam/tools', format('.github/opam/{0}', matrix.which)) }}-${{ steps.commits.outputs.ocaml-emcc }}-${{ steps.commits.outputs.c-of-ocaml }}-${{ hashFiles('emcc-recipes/**') }}
+      # The sysroots it replaces
+      - if: steps.cached.outputs.cache-hit != 'true'
+        run: |
+          gh cache list -R "$GITHUB_REPOSITORY" --key "sysroot-${{ matrix.which }}-" -L 100 --json id,key \
+            --jq '.[] | select(.key != "${{ steps.cached.outputs.cache-primary-key }}") | .id' |
+            xargs -r -n1 gh cache delete -R "$GITHUB_REPOSITORY"
 
   build:
     needs: [plan, sysroot]
