@@ -21,11 +21,13 @@ export function ActivityBar({
   show,
   badges = {},
   themeToggle = false,
+  omit = [],
 }: {
   shown: PanelId | null;
   show: (p: PanelId | null) => void;
   badges?: Partial<Record<PanelId, ReactNode>>;
   themeToggle?: boolean;
+  omit?: PanelId[];
 }) {
   const [theme, toggleTheme] = useTheme();
   const other = theme === "dark" ? "Light mode" : "Dark mode";
@@ -42,7 +44,7 @@ export function ActivityBar({
       {badges[p.id] !== undefined && <span className="activity-badge">{badges[p.id]}</span>}
     </button>
   );
-  const top = themeToggle ? panels.filter((p) => p.id !== "about") : panels;
+  const top = panels.filter((p) => !omit.includes(p.id) && !(themeToggle && p.id === "about"));
   return (
     <nav className="activity" aria-label="Panels">
       {top.map(button)}

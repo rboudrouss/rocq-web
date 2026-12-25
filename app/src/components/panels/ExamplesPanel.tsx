@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { type Example, examples, platformDocs, platformDocsExamples } from "../../lib/examples";
 
-function List({ list, open }: { list: Example[]; open: (e: Example) => void }) {
+function List({ list, open, single }: { list: Example[]; open: (e: Example) => void; single: boolean }) {
   return (
     <ul>
-      {list.map((e) => (
+      {list.filter((e) => !single || e.files.length === 1).map((e) => (
         <li key={e.id}>
           <button onClick={() => open(e)} title={e.files.join(", ")}>
             <b>{e.title}</b>
@@ -24,10 +24,13 @@ export function ExamplesPanel({
   visible,
   open,
   log,
+  single = false,
 }: {
   visible: boolean;
   open: (e: Example) => void;
   log: (m: string) => void;
+  // (a phone) the examples of one file only
+  single?: boolean;
 }) {
   const [list, setList] = useState<Example[] | null>(null);
   const [docs, setDocs] = useState<Docs | null>(null);
@@ -45,7 +48,7 @@ export function ExamplesPanel({
     <div className="examples">
       <p className="muted">An example opens apart from your files. Editing it adds it to them.</p>
       {list === null && <p className="muted">Loading…</p>}
-      {list && <List list={list} open={open} />}
+      {list && <List list={list} open={open} single={single} />}
       <h3>
         <a href={repository} target="_blank" rel="noreferrer">
           Rocq Platform docs
@@ -61,7 +64,7 @@ export function ExamplesPanel({
               <code>{docs.commit.slice(0, 8)}</code>
             </a>
           </p>
-          <List list={docs.examples} open={open} />
+          <List list={docs.examples} open={open} single={single} />
         </>
       )}
     </div>

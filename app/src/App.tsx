@@ -85,7 +85,8 @@ export function App() {
   const [drawer, setDrawer] = useState(false);
   const [split, setSplit] = usePersistentState("split", 0.55);
   const main = useRef<HTMLElement>(null);
-  const shown = mobile ? (panel ?? "files") : panel;
+  // (a phone: one file, no Files panel)
+  const shown = mobile ? (panel && panel !== "files" ? panel : "outline") : panel;
   // (a phone) the panels closed once they did their work
   const closing =
     <A extends unknown[]>(f: (...a: A) => void) =>
@@ -297,18 +298,20 @@ export function App() {
       >
         {!embedded && !mobile && <ActivityBar shown={panel} show={setPanel} themeToggle />}
         <aside className="left" hidden={embedded || (mobile ? !drawer : panel === null)}>
-          {mobile && <ActivityBar shown={shown} show={(p) => p && setPanel(p)} />}
-          <div className="sidebar" hidden={shown !== "files"}>
-            <FilesPanel
-              ws={ws}
-              produced={doc.produced}
-              viewProduced={nav.viewProduced}
-              downloadProduced={downloadProduced}
-              log={log}
-              libs={libs}
-              addLibrary={addLibrary}
-            />
-          </div>
+          {mobile && <ActivityBar shown={shown} show={(p) => p && setPanel(p)} omit={["files"]} />}
+          {!mobile && (
+            <div className="sidebar" hidden={shown !== "files"}>
+              <FilesPanel
+                ws={ws}
+                produced={doc.produced}
+                viewProduced={nav.viewProduced}
+                downloadProduced={downloadProduced}
+                log={log}
+                libs={libs}
+                addLibrary={addLibrary}
+              />
+            </div>
+          )}
           <div className="sidebar" hidden={shown !== "outline"}>
             <OutlinePanel symbols={doc.symbols} proofs={doc.proofs} goTo={closing(nav.goTo)} />
           </div>
@@ -333,7 +336,7 @@ export function App() {
             />
           </div>
           <div className="sidebar" hidden={shown !== "examples"}>
-            <ExamplesPanel visible={shown === "examples"} open={closing(openExample)} log={log} />
+            <ExamplesPanel visible={shown === "examples"} open={closing(openExample)} log={log} single={mobile} />
           </div>
           <div className="sidebar" hidden={shown !== "about"}>
             <AboutPanel packages={session.packages} build={build} />

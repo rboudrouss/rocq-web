@@ -2,8 +2,8 @@
 // screen 390 pixels wide): the editor over the goals, the moves between
 // them without the keyboard, a line's number touched; the keyboard open
 // (the page made lower), the goals on a line over it and the keys; the
-// panels over the page; the height shared by a drag; a wide window as
-// before.
+// panels over the page, without Files (one file); the height shared by a
+// drag; a wide window as before.
 //   node tests/mobile.mjs
 // SCREENSHOTS=DIR: the page at each step, in DIR.
 import { launch } from "./launch.mjs";
@@ -111,6 +111,7 @@ check(await until(() => !document.querySelector(".app.keyboard"), "keyboard clos
 // The panels: over the page, closed once used
 await page.locator('header button[aria-label="Panels"]').tap();
 check(await visible("aside.left"), "the panels shown");
+check((await page.locator('aside.left .activity button[aria-label="Files"]').count()) === 0, "one file: no Files panel");
 await page.locator('aside.left .activity button[aria-label="Outline"]').tap();
 await shot("5-panels");
 await page.locator("aside.left .outline li button").first().tap();
